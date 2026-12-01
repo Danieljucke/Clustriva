@@ -35,8 +35,23 @@ browser. It is served only to your machine (`127.0.0.1`). Your files are never u
 
 **Supported platforms:** Windows 10 or 11, 64-bit. macOS and Linux run from source and have had limited testing.
 
-There is no published installer yet. Run it from source, or build the Windows installer yourself
-(see [Build from source](#build-from-source)).
+**Windows.** Download one of these from the
+[v0.6.0 release](https://github.com/Danieljucke/Clustriva/releases/tag/v0.6.0):
+
+- `Clustriva-0.6.0-setup.exe`: installer, no administrator rights needed (recommended).
+- `Clustriva-0.6.0-portable.zip`: unzip and run `Clustriva\Clustriva.exe`.
+
+Check the download against `SHA256SUMS.txt` from the same release:
+
+```powershell
+Get-FileHash .\Clustriva-0.6.0-setup.exe -Algorithm SHA256
+```
+
+The release is not code-signed yet, so Windows SmartScreen shows "Windows protected your PC" the first time.
+Click **More info**, then **Run anyway**. The app window uses the Microsoft Edge WebView2 Runtime, which current
+Windows already has.
+
+You can also run it from source, or build the installer yourself (see [Build from source](#build-from-source)).
 
 **Windows, from source.** You need Python 3.10 or newer.
 
@@ -244,7 +259,7 @@ Ideas for future versions, in no fixed order and with no promised dates.
 ## Known limitations
 
 - Windows is the tested platform. macOS and Linux have had limited testing.
-- The installer and executable you build are not code-signed, so Windows SmartScreen will warn.
+- The published installer and executable are not code-signed, so Windows SmartScreen warns.
 - FFmpeg and Chromaprint are not bundled.
 - Setting files aside does not free disk space until the holding folder is emptied by hand.
 - Similar photo and music results can contain false matches and can miss real ones.
