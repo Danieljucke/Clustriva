@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "clustriva"
+version = "0.6.0"
+description = "Local-first file organizer with previews, duplicate finding and undo, by Mélo Technology."
+readme = "README.md"
+license = { text = "GPL-2.0-or-later" }
+authors = [{ name = "Joy Daniel" }]
+requires-python = ">=3.10"
+dependencies = []
+
+[project.optional-dependencies]
+images = ["Pillow>=10"]
+desktop = ["pywebview>=5; sys_platform == 'win32'"]
+
+[tool.setuptools.packages.find]
+# Development and testing run from the project root (python -m src, python -m unittest).
+include = ["src", "src.*"]
+
+[tool.setuptools.package-data]
+"src.public" = ["*.html"]
+"src.assets" = ["*.json"]

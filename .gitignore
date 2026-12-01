@@ -1,0 +1,103 @@
+# Clustriva .gitignore. Tracked files are also reviewed explicitly before each commit .
+
+# Python bytecode and tool caches
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Virtual environments and IDE state
+.venv/
+venv/
+env/
+.idea/
+.vscode/
+*.code-workspace
+
+# Local databases, journals and runtime state (never commit user data)
+*.sqlite3
+*.sqlite3-wal
+*.sqlite3-shm
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+*.db
+*.db-wal
+*.db-shm
+clustriva.lock
+quarantine/
+recovery/
+state/
+.clustriva/
+
+# Logs, dumps and temporary output
+*.log
+*.dmp
+*.hprof
+*.tmp
+*.partial
+tmp/
+temp/
+scratch/
+
+# Secrets and local environment
+.env
+.env.*
+*.pem
+*.key
+*.p12
+*.pfx
+secrets.*
+credentials.*
+session-token*
+*.token
+
+# Local tool state
+.mcp.json
+
+# Benchmark datasets, generated media and personal material
+bench_out/
+*.mp4
+*.mov
+*.mkv
+*.mp3
+*.m4a
+*.flac
+*.wav
+*.heic
+*.jpg
+*.jpeg
+*.png
+!src/public/assets/**
+!Assets/**/*.png
+!tests/fixtures/**
+
+# Build and distribution artifacts
+build/
+dist/
+*.egg-info/
+*.spec
+!packaging/clustriva.spec
+*.exe
+*.msi
+*.zip
+*.7z
+*.tar.gz
+
+# Snapshots, backups and local copies
+*backup*/
+*snapshot*/
+*_copy*/
+*.bak
+*.orig
+*.rej
+*~
+
+# Browser and test tooling caches (kept outside the repository)
+node_modules/
+ms-playwright/
+playwright-report/
+test-results/
