@@ -63,6 +63,46 @@ async function lifecycle(browser) {
   await page.goto(process.env.CLUSTRIVA_URL, { waitUntil: 'load' });
   await page.waitForFunction(() => document.getElementById('demo-chip')?.textContent.includes('Local engine active'), null, { timeout: 15000 });
   await nav(page, 'rules');
+  const schedulePanel = page.locator(`[data-ui-details="schedule-${ruleId}"]`);
+  await schedulePanel.locator('summary').click();
+  const scheduleMotion = () => schedulePanel.locator(':scope > .mq-stack-8')
+    .evaluate(node => getComputedStyle(node).animationName);
+  check('the schedule disclosure uses the short entrance transition', (await scheduleMotion()) === 'cl-routine-appear');
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  check('the schedule disclosure respects reduced motion', (await scheduleMotion()) === 'none');
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await schedulePanel.getByRole('button', { name: 'Open scheduled preview' }).click();
+  await waitForPanel(page, /Ready for review/);
+  check('an overdue schedule prepares a review without moving any files',
+    fs.readdirSync(process.env.CLUSTRIVA_DST).length === 0);
+  await page.getByRole('button', { name: 'Close preview' }).click();
+  const scheduleTime = schedulePanel.locator('input[data-schedule-time]');
+  await scheduleTime.fill('18:30');
+  const repeat = schedulePanel.getByRole('combobox', { name: 'Repeat on' });
+  await repeat.click();
+  const menu = schedulePanel.getByRole('listbox');
+  const [triggerBounds, menuBounds] = await Promise.all([repeat.boundingBox(), menu.boundingBox()]);
+  check('schedule popover aligns with and follows the selector width',
+    Math.abs(triggerBounds.x - menuBounds.x) <= 1 && Math.abs(triggerBounds.width - menuBounds.width) <= 1);
+  await schedulePanel.getByRole('option', { name: 'Friday' }).click();
+  check('choosing a weekday preserves the draft time', (await scheduleTime.inputValue()) === '18:30');
+  const [saved] = await Promise.all([
+    page.waitForResponse(response => response.url().endsWith('/api/schedules/save') && response.request().method() === 'POST'),
+    schedulePanel.getByRole('button', { name: 'Save schedule' }).click(),
+  ]);
+  check('the weekly schedule save succeeds', saved.ok());
+  await schedulePanel.getByRole('button', { name: 'Pause schedule' }).waitFor();
+  const scheduleList = await apiGet(page, '/api/schedules');
+  const schedule = scheduleList.body.schedules.find(item => item.rule_id === ruleId);
+  check('weekly schedule stores the chosen day and time',
+    schedule?.cadence.type === 'weekly' && schedule.cadence.weekday === 4 && schedule.cadence.at === '18:30');
+  await schedulePanel.getByRole('button', { name: 'Pause schedule' }).click();
+  await schedulePanel.getByRole('button', { name: 'Enable schedule' }).waitFor();
+  const paused = (await apiGet(page, '/api/schedules')).body.schedules.find(item => item.id === schedule.id);
+  check('pausing preserves the newly saved weekly cadence',
+    !paused?.enabled && paused?.cadence.weekday === 4 && paused?.cadence.at === '18:30');
+  await schedulePanel.getByRole('button', { name: 'Remove schedule' }).click();
+  await schedulePanel.getByRole('button', { name: 'Remove schedule' }).waitFor({ state: 'detached' });
 
   // 1. Building state with a real cancel control, and no automatic run.
   // Previews create scan jobs too, so executions are counted by their applying or applied state.

@@ -295,9 +295,12 @@ def _metadata(path: Path, st, folder: str, cfg: dict, cache=None) -> tuple[dict,
         else:
             _apply_filesystem_fallback(meta,notes,st,cfg)
     if folder=='Pictures' and cfg['orgPictureCategory']=='on':
-        # Never fabricate an image-analysis result. Future local model must supply it.
-        meta['category']=None
-        notes.append('Visual categorization unavailable: local model not connected')
+        # Rules on file details and pixels only. Unsure pictures are filed plainly, never guessed.
+        from . import photo_categories
+        found=_cached_probe(cache,path,st,'category',lambda p:(photo_categories.classify(p),photo_categories.available()))
+        sure=found.get('category') and found.get('confidence',0)>=cfg['orgClassifyConfidence']
+        meta['category']=found['category'] if sure else photo_categories.OTHER
+        meta['category_reason']=found.get('reason')
     return meta,notes
 
 
@@ -441,6 +444,7 @@ class Engine:
               CREATE INDEX IF NOT EXISTS dup_size ON dup_files(job_id,size);
               CREATE TABLE IF NOT EXISTS dup_groups(job_id TEXT NOT NULL,digest TEXT NOT NULL,size INTEGER NOT NULL,files TEXT NOT NULL);
               CREATE TABLE IF NOT EXISTS image_groups(job_id TEXT NOT NULL,files TEXT NOT NULL);
+              CREATE TABLE IF NOT EXISTS video_groups(job_id TEXT NOT NULL,files TEXT NOT NULL);
               CREATE TABLE IF NOT EXISTS audio_matches(job_id TEXT NOT NULL,file_a TEXT NOT NULL,file_b TEXT NOT NULL,kind TEXT NOT NULL,similarity REAL NOT NULL,duration_a REAL,duration_b REAL);
               CREATE INDEX IF NOT EXISTS dup_job ON dup_groups(job_id);
               CREATE INDEX IF NOT EXISTS img_job ON image_groups(job_id);
@@ -511,6 +515,87 @@ class Engine:
         if action=='resume':control['pause'].clear();self._set(jid,status='running')
         if action=='cancel':control['cancel'].set();control['pause'].clear();self._set(jid,status='cancelled')
         return self.get_job(jid)
+
+    def resume_interrupted_scan(self,jid):
+        """Restart an interrupted read-only scan from the beginning, retaining its job id.
+
+        Scan tables are incremental work products, not checkpoints: keeping them would either
+        duplicate results or make collision checks depend on an incomplete pre-crash view.  The
+        claim, cleanup and progress reset therefore happen in one transaction before a new worker
+        is exposed.  Filesystem-changing states are deliberately ineligible for this path; those
+        continue to use journal recovery.
+        """
+        job=self.get_job(jid)
+        if job['status']!='interrupted':
+            raise ValidationError('Only an interrupted scan may be resumed')
+        if job['kind'] not in ('organize','duplicates','images','audio','videos'):
+            raise ValidationError('This interrupted job is not a resumable read-only scan')
+
+        if job['kind']=='organize':
+            options=Config(job['options'])
+            source,destination=_check_roots(job['source'],job['destination'])
+        else:
+            options=job['options']
+            source,_=_check_roots(job['source'])
+            destination=None
+
+        preview_id=None
+        result_tables={
+            'organize':('plan',),
+            'duplicates':('dup_files','dup_groups'),
+            'images':('image_groups',),
+            'audio':('audio_matches',),
+            'videos':('video_groups',),
+        }
+        with self._db() as db:
+            claimed=db.execute('''UPDATE jobs SET status='queued',stage=NULL,scanned=0,ready=0,
+                                  review=0,unreadable=0,error=NULL,authorized=0
+                                  WHERE id=? AND status='interrupted' ''',(jid,)).rowcount
+            if claimed!=1:
+                raise ValidationError('Only an interrupted scan may be resumed')
+            if job['rule_preview']:
+                previews=db.execute("""SELECT p.preview_id FROM rule_previews p
+                    JOIN rules r ON r.id=p.rule_id
+                    WHERE p.job_id=? AND p.status='building' AND r.status='authorized'""",(jid,)).fetchall()
+                if job['kind']!='organize' or len(previews)!=1:
+                    raise ValidationError('Interrupted rule preview is no longer building and cannot be resumed')
+                preview_id=previews[0]['preview_id']
+            for table in result_tables[job['kind']]:
+                db.execute(f'DELETE FROM {table} WHERE job_id=?',(jid,))
+
+            self.controls[jid]={'pause':threading.Event(),'cancel':threading.Event()}
+        if preview_id is not None:
+            target=self._preview_worker
+            args=(preview_id,jid,source,destination,options)
+        elif job['kind']=='organize':
+            target=self._scan_worker;args=(jid,source,destination,options)
+        elif job['kind']=='duplicates':
+            target=self._duplicates_worker;args=(jid,source)
+        elif job['kind']=='images':
+            target=self._images_worker;args=(jid,source)
+        elif job['kind']=='videos':
+            target=self._videos_worker;args=(jid,source)
+        else:
+            target=self._audio_worker;args=(jid,source)
+        worker=threading.Thread(target=self._resumed_worker,args=(jid,target,args),daemon=True)
+        self.workers[jid]=worker
+        try:
+            worker.start()
+        except Exception as exc:
+            self.workers.pop(jid,None)
+            self.controls.pop(jid,None)
+            error=f'Could not resume scan: {str(exc)[:400]}'
+            self._set(jid,status='failed',stage='failed',error=error)
+            if preview_id is not None:self._finish_preview(preview_id,'failed',{'error':error})
+            raise
+        return self.get_job(jid)
+
+    def _resumed_worker(self,jid,target,args):
+        """Settle unexpected worker escapes so a resumed job never remains queued forever."""
+        try:
+            target(*args)
+        except Exception as exc:
+            self._set(jid,status='failed',stage='failed',error=f'Unexpected error: {type(exc).__name__}: {str(exc)[:400]}')
 
     def _checkpoint(self,jid):
         control=self.controls[jid]
@@ -1269,7 +1354,7 @@ class Engine:
         return {'plan_fingerprint':digest.hexdigest(),'operation_count':count,'total_bytes':total,
                 'review_count':review,'destination_folders':dict(sorted(folders.items())),'risk_conditions':risks}
 
-    def start_preview(self,rid):
+    def start_preview(self,rid,preview_id=None):
         """Begin a plan-only preview in the background. Returns at once with status 'building'.
 
         The preview scan runs in its own worker thread and never holds the engine lock, so read-only
@@ -1278,16 +1363,45 @@ class Engine:
         """
         rule=self.get_rule(rid)
         if rule['status']!='authorized':raise ValidationError('Rule is revoked')
+        if preview_id is not None and (not isinstance(preview_id,str) or len(preview_id)!=12 or
+                                       any(char not in '0123456789abcdef' for char in preview_id)):
+            raise ValidationError('Invalid preview id')
         options=Config(rule['options'])
         source,destination=_check_roots(rule['source'],rule['destination'])
-        jid=self._new_job('organize',source,destination,options)
-        pid=uuid.uuid4().hex[:12];now=time.time()
-        with self._db() as db:
-            db.execute('INSERT INTO rule_previews(preview_id,rule_id,job_id,rule_fingerprint,plan_fingerprint,operation_count,total_bytes,review_count,summary,created,expires,status) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)',
-                       (pid,rid,jid,self._rule_fingerprint(rule),'',0,0,0,'{}',now,now+self.PREVIEW_TTL_SECONDS,'building'))
+        jid=uuid.uuid4().hex[:12]
+        pid=preview_id or uuid.uuid4().hex[:12];now=time.time()
+        try:
+            with self._db() as db:
+                db.execute('PRAGMA fullfsync=ON')
+                db.execute('BEGIN IMMEDIATE')
+                current=db.execute('SELECT * FROM rules WHERE id=?',(rid,)).fetchone()
+                if current is None:raise ValidationError('Unknown rule')
+                current={**dict(current),'options':json.loads(current['options'])}
+                if current['status']!='authorized':raise ValidationError('Rule is revoked')
+                if self._rule_fingerprint(current)!=self._rule_fingerprint(rule):
+                    raise ValidationError('Rule changed while preview was starting')
+                db.execute('INSERT INTO jobs(id,kind,status,source,destination,options,created) VALUES(?,?,?,?,?,?,?)',
+                           (jid,'organize','queued',str(source),str(destination),json.dumps(options),now))
+                self.controls[jid]={'pause':threading.Event(),'cancel':threading.Event()}
+                db.execute('INSERT INTO rule_previews(preview_id,rule_id,job_id,rule_fingerprint,plan_fingerprint,operation_count,total_bytes,review_count,summary,created,expires,status) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)',
+                           (pid,rid,jid,self._rule_fingerprint(current),'',0,0,0,'{}',now,now+self.PREVIEW_TTL_SECONDS,'building'))
+        except sqlite3.IntegrityError as exc:
+            self.controls.pop(jid,None)
+            raise ValidationError('Preview id already exists') from exc
+        except Exception:
+            self.controls.pop(jid,None)
+            raise
         worker=threading.Thread(target=self._preview_worker,args=(pid,jid,source,destination,options),daemon=True)
         self.workers[jid]=worker
-        worker.start()
+        try:
+            worker.start()
+        except Exception as exc:
+            self.workers.pop(jid,None)
+            self.controls.pop(jid,None)
+            error=f'Could not start preview: {str(exc)[:400]}'
+            self._set(jid,status='failed',stage='failed',error=error)
+            self._finish_preview(pid,'failed',{'error':error})
+            raise
         return self.get_preview(pid)
 
     def _preview_worker(self,pid,jid,source,destination,options):
@@ -1320,10 +1434,12 @@ class Engine:
             if rule['status']!='authorized' or self._rule_fingerprint(rule)!=pv['rule_fingerprint']:
                 status='invalidated';summary={'error':'rule changed or was revoked while the preview was building'}
         summary=summary or {}
+        expires=time.time()+self.PREVIEW_TTL_SECONDS if status=='open' else pv['expires']
         with self._db() as db:
-            db.execute("UPDATE rule_previews SET status=?,plan_fingerprint=?,operation_count=?,total_bytes=?,review_count=?,summary=? WHERE preview_id=? AND status='building'",
+            db.execute('PRAGMA fullfsync=ON')
+            db.execute("UPDATE rule_previews SET status=?,plan_fingerprint=?,operation_count=?,total_bytes=?,review_count=?,summary=?,expires=? WHERE preview_id=? AND status='building'",
                        (status,summary.get('plan_fingerprint',''),summary.get('operation_count',0),summary.get('total_bytes',0),
-                        summary.get('review_count',0),json.dumps(summary),pid))
+                        summary.get('review_count',0),json.dumps(summary),expires,pid))
 
     def wait_for_preview(self,pid,timeout=None):
         pv=self._load_preview(pid)
@@ -1335,10 +1451,10 @@ class Engine:
         """Stop a building preview, or invalidate an open one. Other previews are unaffected."""
         pv=self._load_preview(pid)
         if pv['status'] not in ('building','open'):raise ValidationError(f"Preview is {pv['status']} and cannot be cancelled")
-        control=self.controls.get(pv['job_id'])
-        if control is not None:control['cancel'].set()
         with self._db() as db:
             db.execute("UPDATE rule_previews SET status='cancelled' WHERE preview_id=? AND status IN ('building','open')",(pid,))
+        control=self.controls.get(pv['job_id'])
+        if control is not None:control['cancel'].set()
         return self.get_preview(pid)
 
     def preview_rule(self,rid,timeout=None):
@@ -1432,6 +1548,65 @@ class Engine:
     def run_rule_sync(self,rid,preview_id,confirmation):
         job=self.run_rule(rid,preview_id,confirmation)
         return self.wait_for_job(job['id'])
+
+    def start_videos(self,source):
+        src,_=_check_roots(source)
+        jid=self._new_job('videos',src,None,{})
+        threading.Thread(target=self._videos_worker,args=(jid,src),daemon=True).start()
+        return self.get_job(jid)
+
+    def videos_sync(self,source):
+        src,_=_check_roots(source)
+        jid=self._new_job('videos',src,None,{})
+        self._videos_worker(jid,src)
+        return self.get_job(jid)
+
+    def _videos_worker(self,jid,source):
+        """Read-only. A match is a suggestion from sampled frames, never proof (see core/video_similarity.py)."""
+        from . import video_similarity as sim
+        ffmpeg,ffprobe=shutil.which('ffmpeg'),shutil.which('ffprobe')
+        if not ffmpeg or not ffprobe:
+            self._set(jid,status='failed',error='FFmpeg and ffprobe are required to compare videos.');return
+        self._mark_running(jid)
+        videos=[];count=unreadable=0
+        try:
+            for path,st in _safe_walk(source,self.state_dir):
+                if not self._checkpoint(jid):break
+                if path.suffix.casefold() not in sim.VIDEO_EXTENSIONS:continue
+                count+=1
+                if count>5000:
+                    raise ValidationError('Video scan safety limit: 5,000 videos. Split the scan into subfolders.')
+                try:
+                    duration,width,height=sim.probe(ffprobe,path)
+                    hashes=sim.sample_hashes(ffmpeg,path,duration,lambda:self._checkpoint(jid))
+                    videos.append({'path':str(path),'size_bytes':st.st_size,'mtime_ns':st.st_mtime_ns,'duration':duration,
+                                   'width':width,'height':height,'hashes':hashes,'sha256':_sha(path)})
+                except (OSError,ValueError,subprocess.SubprocessError):
+                    unreadable+=1
+                self._set(jid,scanned=count)
+            if self.controls[jid]['cancel'].is_set():self._set(jid,status='cancelled',scanned=count);return
+            groups=sim.group(videos)
+            with self._db() as db:
+                for members in groups:
+                    files=[{k:v for k,v in member.items() if k not in ('hashes','sha256')} for member in members]
+                    db.execute('INSERT INTO video_groups(job_id,files) VALUES(?,?)',(jid,json.dumps(files)))
+            self._set(jid,status='completed',scanned=count,ready=len(groups),review=unreadable)
+        except Exception as exc:self._set(jid,status='failed',scanned=count,error=str(exc)[:500])
+
+    def video_groups(self,jid,page=1,limit=15):
+        job=self.get_job(jid)
+        if job['kind']!='videos':raise ValidationError('Not a video similarity job')
+        page=int(page);limit=int(limit)
+        if page<1 or not 1<=limit<=100:raise ValidationError('Invalid pagination')
+        with self._db() as db:
+            total=db.execute('SELECT count(*) FROM video_groups WHERE job_id=?',(jid,)).fetchone()[0]
+            rows=db.execute('SELECT rowid AS id,files FROM video_groups WHERE job_id=? ORDER BY rowid LIMIT ? OFFSET ?',
+                            (jid,limit,(page-1)*limit)).fetchall()
+        items=[]
+        for r in rows:
+            files=[{**f,'present':os.path.isfile(f['path'])} for f in json.loads(r['files'])]
+            items.append({'id':r['id'],'files':files,'review_required':True})
+        return {'total':total,'page':page,'limit':limit,'items':items}
 
     def start_images(self,source):
         src,_=_check_roots(source)
@@ -1625,8 +1800,9 @@ class Engine:
 
     def _similar_members(self,db,job,group_id):
         """{path: (size, mtime_ns)} for one stored result group of this job, or None."""
-        if job['kind']=='images':
-            row=db.execute('SELECT files FROM image_groups WHERE job_id=? AND rowid=?',(job['id'],group_id)).fetchone()
+        if job['kind'] in ('images','videos'):
+            table='image_groups' if job['kind']=='images' else 'video_groups'
+            row=db.execute(f'SELECT files FROM {table} WHERE job_id=? AND rowid=?',(job['id'],group_id)).fetchone()
             if row is None:return None
             return {f['path']:(f.get('size_bytes'),f.get('mtime_ns')) for f in json.loads(row['files'])}
         row=db.execute('SELECT file_a,file_b,size_a,mtime_a,size_b,mtime_b FROM audio_matches WHERE job_id=? AND rowid=?',
@@ -1655,8 +1831,8 @@ class Engine:
         """
         with self.lock, self._batch():
             job=self.get_job(jid)
-            if job['kind'] not in ('images','audio') or job['status'] not in ('completed','quarantined','restored'):
-                raise ValidationError('Only completed similar-picture or similar-music scans can be set aside')
+            if job['kind'] not in ('images','audio','videos') or job['status'] not in ('completed','quarantined','restored'):
+                raise ValidationError('Only completed similarity scans can be set aside')
             if confirmation!='SET ASIDE '+jid:raise ValidationError('Set aside confirmation mismatch')
             self._refuse_if_unresolved(jid)
             if (not isinstance(choices,dict) or not 1<=len(choices)<=1000 or
@@ -1710,7 +1886,7 @@ class Engine:
     def restore_duplicates(self,jid,confirmation):
         with self.lock, self._batch():
             job=self.get_job(jid)
-            if job['kind'] not in ('duplicates','images','audio') or job['status'] not in ('quarantined','restored'):
+            if job['kind'] not in ('duplicates','images','audio','videos') or job['status'] not in ('quarantined','restored'):
                 raise ValidationError('Not a quarantined duplicate job')
             if confirmation!='RESTORE '+jid:raise ValidationError('Confirmation phrase mismatch')
             self._refuse_if_unresolved(jid)
@@ -1759,6 +1935,14 @@ class Engine:
         with self._db() as db:
             rows=db.execute('SELECT id FROM jobs ORDER BY created DESC LIMIT ?',(min(int(limit),50),)).fetchall()
         return [self.get_job(r['id']) for r in rows]
+
+    def interrupted_scans(self):
+        with self._db() as db:
+            rows=db.execute("""SELECT id FROM jobs WHERE status='interrupted'
+                AND kind IN ('organize','duplicates','images','audio','videos')
+                AND NOT EXISTS(SELECT 1 FROM rule_previews WHERE job_id=jobs.id)
+                ORDER BY created DESC, rowid DESC LIMIT 50""").fetchall()
+        return [self.get_job(row['id']) for row in rows]
 
     @staticmethod
     def dependencies():

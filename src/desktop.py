@@ -16,6 +16,8 @@ Decisions that matter for safety:
 from __future__ import annotations
 
 import hashlib
+import json
+import math
 import sys
 import threading
 from pathlib import Path
@@ -152,6 +154,45 @@ def close_splash(*_):
         pass
 
 
+def forward_folder_drop(window, url, event):
+    """Forward one existing native folder only to the current local page."""
+    if window.get_current_url() != url:
+        return
+    time_stamp = event.get('timeStamp') if isinstance(event, dict) else None
+    if type(time_stamp) not in (int, float) or not math.isfinite(time_stamp):
+        return
+    transfer = event.get('dataTransfer')
+    files = transfer.get('files') if isinstance(transfer, dict) else None
+    path = None
+    if isinstance(files, list) and len(files) == 1 and isinstance(files[0], dict):
+        value = files[0].get('pywebviewFullPath')
+        if isinstance(value, str) and value:
+            try:
+                folder = Path(value)
+                if folder.is_absolute() and folder.is_dir():
+                    path = str(folder)
+            except (OSError, ValueError):
+                pass
+    window.evaluate_js(
+        f'if (window.location.href === {json.dumps(url)}) '
+        'window.clustrivaNativeFolderDrop?.({token:window.__clustrivaLocalToken,'
+        f'folder:{json.dumps(path)},timeStamp:{json.dumps(time_stamp)}}})'
+    )
+
+
+def bind_folder_drop(window, url):
+    from webview.dom import DOMEventHandler
+
+    area = window.dom.get_element('body')
+    if area is not None and window.get_current_url() == url:
+        area.events.drop += DOMEventHandler(
+            lambda event: forward_folder_drop(window, url, event), prevent_default=True
+        )
+        window.evaluate_js(
+            f'if (window.location.href === {json.dumps(url)}) window.clustrivaNativeDropEnabled = true'
+        )
+
+
 def run_window(url: str, server, active_jobs, focus_holder=None) -> None:
     """Create the Clustriva window on the exact backend URL and block until it closes.
 
@@ -162,6 +203,7 @@ def run_window(url: str, server, active_jobs, focus_holder=None) -> None:
                                    background_color='#F6F6F4')
     # The packaged app shows a splash image while it starts; it goes away once the page is on screen.
     window.events.loaded += close_splash
+    window.events.loaded += lambda *_: bind_folder_drop(window, url)
     holder = {'window': window}
     if focus_holder is not None:
         focus_holder.append(lambda: _bring_to_front(window))

@@ -126,6 +126,9 @@ class ServerTests(unittest.TestCase):
                                   + json.dumps(self.server.session_token) + ';</script></head>', 1)
         # The served page also carries the single package version (src/__init__.py), replacing the placeholder.
         expected = expected.replace('__APP_VERSION__', server.APP_VERSION)
+        # ... and the extra interface files, just before the end of the body.
+        head, end, tail = expected.rpartition('</body>')
+        expected = head + server.extras() + end + tail
         self.assertNotIn('__APP_VERSION__', html)
         self.assertEqual(html, expected)
 

@@ -19,6 +19,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 E2E = ROOT / 'tests' / 'e2e' / 'rule_preview.js'
 sys.path.insert(0, str(ROOT))
+from src.core.engine import Engine
+from src.core.schedules import ScheduleManager
 
 
 def _chrome():
@@ -48,7 +50,6 @@ def _wait_ready(url, timeout=20):
 
 
 def _authorized_rule(state: Path, source: Path, destination: Path) -> str:
-    from src.core.engine import Engine
     engine = Engine(state)
     job = engine.scan_sync(source, destination, {})
     engine.authorize(job['id'], 'AUTHORIZE ' + job['id'])
@@ -75,6 +76,8 @@ class RulePreviewBrowserTests(unittest.TestCase):
 
             # Disposable state: one good rule, one rule whose source disappears before its preview.
             rule_id = _authorized_rule(state, src, dst)
+            ScheduleManager(Engine(state)).save(
+                rule_id, {'type': 'daily', 'at': '09:00'}, now=time.time()-86400 * 2)
             broken_rule = _authorized_rule(state, gone, base / 'out2')
             shutil.rmtree(gone)
 

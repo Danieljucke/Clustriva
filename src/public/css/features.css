@@ -1,0 +1,160 @@
+/* Free up space, Similar videos, and the app's motion. Solid colors; spacing 8 / 16 / 24. */
+:root{--spring:cubic-bezier(.32,.72,0,1)}
+
+.ft-tick{border:0;background:none;padding:0;display:inline-grid;place-items:center;flex:none;cursor:pointer;border-radius:6px}
+.ft-box{width:20px;height:20px;border-radius:6px;border:1.5px solid var(--border-strong);background:var(--surface);display:grid;place-items:center;transition:background .2s var(--spring),border-color .2s var(--spring),transform .2s var(--spring)}
+.ft-box svg{opacity:0;transform:scale(.4);color:var(--on-accent);transition:opacity .2s var(--spring),transform .25s var(--spring)}
+.ft-tick[aria-checked="true"] .ft-box{background:var(--accent);border-color:var(--accent)}
+.ft-tick[aria-checked="true"] .ft-box svg{opacity:1;transform:scale(1)}
+.ft-tick:active .ft-box{transform:scale(.88)}
+.ft-tick:disabled{opacity:.45;cursor:default}
+
+.ft-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
+.ft-row{display:flex;align-items:center;gap:16px;padding:8px 0;border-top:1px solid var(--border);max-height:200px;overflow:hidden}
+.ft-row:first-child{border-top:0}
+.ft-row .grow{min-width:0}
+.ft-text{display:flex;flex-direction:column}
+.ft-text b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ft-path{font-size:12px;color:var(--text-3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ft-side{display:flex;align-items:center;gap:8px;flex:none}
+.ft-size{font-weight:600;min-width:72px;text-align:right}
+.ft-bar{position:sticky;bottom:0;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:16px;background:var(--surface);border-top:1px solid var(--border);padding:16px 0 0}
+.ft-leaving{animation:ft-leave .32s var(--spring) forwards}
+
+.ft-meter{height:8px;border-radius:4px;background:var(--surface-2);overflow:hidden}
+.ft-meter.thin{height:4px;margin-top:8px}
+.ft-meter span{display:block;height:100%;width:var(--w);background:var(--accent);border-radius:4px;animation:ft-grow .7s var(--spring) both}
+
+.ft-map{position:relative;height:280px;border-radius:10px;overflow:hidden}
+.ft-tile{position:absolute;border:2px solid var(--surface);border-radius:8px;padding:8px;overflow:hidden;display:flex;flex-direction:column;font-size:12px;line-height:16px;animation:ft-pop .45s var(--spring) both;animation-delay:calc(var(--i) * 35ms);transition:transform .25s var(--spring)}
+.ft-tile:hover{transform:scale(1.015);z-index:1}
+.ft-tile b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.risk-low{background:var(--success-soft);color:var(--success)}
+.risk-medium{background:var(--warn-soft);color:var(--warn)}
+.risk-high{background:var(--danger-soft);color:var(--danger)}
+.risk-blocked{background:var(--surface-2);color:var(--text-2)}
+
+.ft-spinner{width:32px;height:32px;border-radius:50%;border:3px solid var(--surface-2);border-top-color:var(--accent);animation:ft-spin .8s linear infinite;flex:none}
+.ft-pop{animation:ft-pop .45s var(--spring) both}
+.ft-row-in{animation:ft-rise .45s var(--spring) both;animation-delay:calc(var(--i) * 40ms)}
+
+/* Screens rise in when you arrive on them. */
+#view.ft-enter .page>*,#view.ft-enter .mq-page>*{animation:ft-rise .5s var(--spring) both}
+#view.ft-enter .page>*:nth-child(2),#view.ft-enter .mq-page>*:nth-child(2){animation-delay:40ms}
+#view.ft-enter .page>*:nth-child(3),#view.ft-enter .mq-page>*:nth-child(3){animation-delay:80ms}
+#view.ft-enter .page>*:nth-child(n+4),#view.ft-enter .mq-page>*:nth-child(n+4){animation-delay:120ms}
+#cl-confirm-layer{animation:ft-fade .2s ease both}
+#cl-confirm-layer>*{animation:ft-sheet .42s var(--spring) both}
+.mq-done .mq-icon-box,.mq-callout.mq-success>svg{animation:ft-badge .55s var(--spring) both}
+.btn:active:not(:disabled),.mq-btn:active:not(:disabled),.mq-chip:active,.chip:active{transform:scale(.97)}
+.btn,.mq-btn,.chip,.mq-chip{transition:transform .2s var(--spring),background-color .15s,border-color .15s}
+
+/* Closable messages, toasts, and the removal dialog */
+.ft-x{flex:none;display:inline-grid;place-items:center;width:32px;height:32px;border:0;border-radius:8px;background:none;color:var(--text-2);cursor:pointer;transition:background-color .15s,transform .2s var(--spring)}
+.ft-x:hover{background:var(--surface-2);color:var(--text)}
+.ft-x:active{transform:scale(.9)}
+.ft-banner-acts{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.callout .stack-8{display:flex;flex-direction:column;gap:8px}
+
+#ft-layer{position:fixed;inset:0;z-index:3000;pointer-events:none}
+#ft-modal:empty{display:none}
+.ft-scrim{position:fixed;inset:0;display:grid;place-items:center;padding:16px;background:rgba(10,14,24,.5);pointer-events:auto;animation:ft-fade .2s ease both}
+.ft-dialog{width:min(480px,100%);display:flex;flex-direction:column;gap:16px;padding:24px;border-radius:16px;background:var(--surface);border:1px solid var(--border);color:var(--text);animation:ft-sheet .42s var(--spring) both}
+.ft-dialog .actions.end{justify-content:flex-end}
+.ft-meter.big{height:12px;border-radius:6px}
+.ft-meter.big span{width:var(--w);animation:none;transition:width .35s var(--spring)}
+.ft-meter.thin span{animation:none;transition:width .35s var(--spring)}
+.ft-errors{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.ft-errors li{display:flex;flex-direction:column}
+.ft-rm-meta{display:flex;justify-content:space-between;align-items:baseline;gap:16px}
+.ft-dialog .actions{display:flex;gap:8px}
+
+.ft-toasts,#ft-toasts{position:fixed;right:24px;bottom:24px;display:flex;flex-direction:column;gap:8px;width:min(380px,calc(100vw - 32px));pointer-events:none}
+.ft-toast{pointer-events:auto;display:flex;align-items:flex-start;gap:16px;padding:16px;border-radius:12px;background:var(--surface);border:1px solid var(--border);color:var(--text);animation:ft-sheet .42s var(--spring) both}
+.ft-toast.success .ft-toast-icon{color:var(--success)}
+.ft-toast.danger .ft-toast-icon{color:var(--danger)}
+.ft-toast.info .ft-toast-icon{color:var(--accent)}
+.ft-toast-icon{flex:none;display:grid;place-items:center;height:32px}
+.ft-toast-body{display:flex;flex-direction:column;gap:8px;min-width:0;align-self:center}
+.ft-toast-actions{display:flex;gap:8px}
+.ft-toast.leaving{animation:ft-toast-out .25s var(--spring) forwards}
+.ft-mini{display:flex;flex-direction:column;gap:0;width:100%;padding:0;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.ft-mini .ft-meter{margin-top:8px}
+
+#ft-drop{position:fixed;inset:16px;z-index:2900;display:grid;place-items:center;border:2px dashed var(--accent);border-radius:16px;background:var(--accent-soft);pointer-events:none;animation:ft-fade .15s ease both}
+.ft-drop-card{display:flex;flex-direction:column;align-items:center;gap:8px;padding:24px;text-align:center;color:var(--accent)}
+.ft-drop-card b{font-size:18px;color:var(--text)}
+.ft-choices{display:flex;flex-direction:column;gap:8px}
+.ft-choices .btn{justify-content:flex-start;width:100%}
+.ft-pick-name{overflow-wrap:anywhere}
+.ft-wrap{white-space:normal;overflow-wrap:anywhere}
+
+@keyframes ft-toast-out{to{opacity:0;transform:translateX(24px) scale(.96)}}
+@keyframes ft-rise{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+@keyframes ft-pop{from{opacity:0;transform:scale(.94)}to{opacity:1;transform:none}}
+@keyframes ft-fade{from{opacity:0}to{opacity:1}}
+@keyframes ft-sheet{from{opacity:0;transform:translateY(16px) scale(.96)}to{opacity:1;transform:none}}
+@keyframes ft-badge{from{opacity:0;transform:scale(.5)}to{opacity:1;transform:none}}
+@keyframes ft-grow{from{width:0}}
+@keyframes ft-spin{to{transform:rotate(360deg)}}
+@keyframes ft-leave{to{opacity:0;max-height:0;padding-top:0;padding-bottom:0;transform:translateX(24px);border-width:0}}
+
+@media (max-width:760px){
+  .ft-row{flex-wrap:wrap;max-height:none}
+  .ft-map{height:200px}
+}
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation-duration:.001ms!important;animation-delay:0ms!important;transition-duration:.001ms!important}
+}
+
+/* Layout polish: every box keeps room around it and nothing runs past its container. */
+html[data-connected="true"] .cl-explorer-table{width:100%;min-width:0;table-layout:fixed}
+html[data-connected="true"] .cl-explorer-table td,html[data-connected="true"] .cl-explorer-table th{overflow:hidden;text-overflow:ellipsis}
+.ux-gallery-body{display:flex;flex-direction:column;gap:8px;padding:16px}
+.ux-gallery-body small{margin:0}
+.ux-gallery-bottom{flex-wrap:wrap;gap:8px}
+.ux-gallery-body .btn,.ux-gallery-body .mq-btn{align-self:flex-start}
+@media (max-width:1100px){
+  html[data-connected="true"] .cl-explorer-table th:nth-child(5),html[data-connected="true"] .cl-explorer-table td:nth-child(5){display:none}
+}
+@media (max-width:760px){
+  html[data-connected="true"] .mq-side{position:static;flex-wrap:wrap;overflow:visible;row-gap:var(--s1)}
+  html[data-connected="true"] .mq-side nav,html[data-connected="true"] .mq-nav-groups,html[data-connected="true"] .mq-nav{flex-wrap:wrap;row-gap:var(--s1)}
+  html[data-connected="true"] .mq-nav-groups{width:100%}
+  html[data-connected="true"] .mq-advanced{width:100%}
+  html[data-connected="true"] .mq-side-foot{width:100%;flex-direction:row;flex-wrap:wrap;gap:var(--s1);align-items:center}
+}
+.ft-end{display:flex;justify-content:flex-end;gap:8px}
+.ux-gallery-body small{overflow-wrap:anywhere}
+
+/* Collapsible menu: click the logo to keep only the icons */
+html[data-connected="true"] button.mq-brand{border:0;background:none;width:100%;text-align:left;font:inherit;color:inherit;cursor:pointer;border-radius:var(--r);padding:var(--s1);margin:0;transition:background-color .15s,transform .2s var(--spring)}
+html[data-connected="true"] button.mq-brand:hover{background:var(--hover)}
+html[data-connected="true"] button.mq-brand:active{transform:scale(.97)}
+html[data-connected="true"] .mq-app,html[data-connected="true"] .mq-side{transition:grid-template-columns .3s var(--spring),padding .3s var(--spring)}
+@media (min-width:761px){
+  html[data-connected="true"][data-side="collapsed"] .mq-app{grid-template-columns:72px minmax(0,1fr)}
+  html[data-connected="true"][data-side="collapsed"] .mq-side{padding-left:var(--s1);padding-right:var(--s1);align-items:center}
+  html[data-connected="true"][data-side="collapsed"] .mq-brand{justify-content:center;width:auto;padding:var(--s1)}
+  html[data-connected="true"][data-side="collapsed"] .mq-brand b,
+  html[data-connected="true"][data-side="collapsed"] .mq-nav-group-title,
+  html[data-connected="true"][data-side="collapsed"] .mq-nav-label,
+  html[data-connected="true"][data-side="collapsed"] .mq-nav-item .nav-caption,
+  html[data-connected="true"][data-side="collapsed"] .mq-privacy span,
+  html[data-connected="true"][data-side="collapsed"] .mq-version{display:none}
+  html[data-connected="true"][data-side="collapsed"] .mq-nav-groups,
+  html[data-connected="true"][data-side="collapsed"] .mq-nav,
+  html[data-connected="true"][data-side="collapsed"] .mq-advanced,
+  html[data-connected="true"][data-side="collapsed"] .mq-side-foot{align-items:center;width:100%}
+  html[data-connected="true"][data-side="collapsed"] .mq-nav-item{width:48px;justify-content:center;padding:0;position:relative}
+  html[data-connected="true"][data-side="collapsed"] .mq-nav-item .mq-count{position:absolute;top:2px;right:2px;min-width:16px;height:16px;font-size:10px;padding:0 4px}
+  html[data-connected="true"][data-side="collapsed"] .mq-privacy{padding:0;justify-content:center}
+  html[data-connected="true"][data-side="collapsed"] .mq-advanced .mq-nav[hidden]{display:none}
+}
+
+/* Click feedback: every button visibly answers a press */
+.ft-pulse{animation:ft-pulse .45s var(--spring)}
+@keyframes ft-pulse{0%{transform:scale(.94);box-shadow:0 0 0 0 var(--accent-soft)}45%{transform:scale(1.02);box-shadow:0 0 0 6px var(--accent-soft)}100%{transform:none;box-shadow:0 0 0 0 transparent}}
+button:not(:disabled),.mq-btn:not(:disabled){cursor:pointer}
+button:disabled,.mq-btn:disabled{cursor:not-allowed}
+.mq-nav-item:active,.nav-item:active,.ft-x:active,.ft-tick:active{transform:scale(.96)}

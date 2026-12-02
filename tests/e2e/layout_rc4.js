@@ -35,7 +35,7 @@ const box = (page, selector, index = 0) => page.evaluate(([s, i]) => {
 async function run() {
   const browser = await pw.chromium.launch({ executablePath: process.env.CLUSTRIVA_CHROME, args: ['--no-sandbox'], headless: true });
   try {
-    const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+    const page = await browser.newPage({ viewport: { width: 1280, height: 900 }, reducedMotion: 'reduce' });
     const errors = [];
     page.on('pageerror', (e) => errors.push(String(e)));
     await page.goto(process.env.CLUSTRIVA_URL, { waitUntil: 'load' });

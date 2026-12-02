@@ -38,7 +38,7 @@ async function goHome(page) {
   await page.locator('.mq-task-main[data-act="ux:local:go:organize"]').waitFor({ state: 'visible' });
 }
 async function matchMaquette(browser, page) {
-  const reference = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  const reference = await browser.newPage({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
   try {
     await reference.goto(pathToFileURL(process.env.CLUSTRIVA_MAQUETTE).href);
     await reference.locator('#side [data-arg="tidy"]').click();
@@ -48,7 +48,8 @@ async function matchMaquette(browser, page) {
       for (const [first, second] of [['.side', '.mq-side'], ['.page-head', '.mq-page-head'], ['.card', '.cl-scan-panel']]) {
         const [mock, live] = await Promise.all([reference.locator(first).first().boundingBox(), page.locator(second).first().boundingBox()]);
         check(`${second} matches maquette geometry at ${width} px`, mock && live &&
-          ['x', 'y', 'width', 'height'].every(key => Math.abs(mock[key] - live[key]) <= 1), JSON.stringify({ mock, live }));
+          // The narrow menu now wraps over several lines (grouped, with more tools than the mock-up), so its height, and the vertical offset of what follows it, may differ.
+          (width !== 480 ? ['x', 'y', 'width', 'height'] : first === '.side' ? ['x', 'y', 'width'] : ['x', 'width', 'height']).every(key => Math.abs(mock[key] - live[key]) <= 1), JSON.stringify({ mock, live }));
       }
     }
   } finally {
@@ -78,7 +79,7 @@ async function run() {
   });
   const downloads = process.env.CLUSTRIVA_DOWNLOADS;
   try {
-    const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+    const page = await browser.newPage({ viewport: { width: 1280, height: 900 }, reducedMotion: 'reduce' });
     const pageErrors = [];
     page.on('pageerror', error => pageErrors.push(String(error)));
     page.on('dialog', async dialog => {
@@ -89,6 +90,19 @@ async function run() {
     await waitConnected(page);
     // The design reference only exists in the development repository.
     if (process.env.CLUSTRIVA_MAQUETTE && fs.existsSync(process.env.CLUSTRIVA_MAQUETTE)) await matchMaquette(browser, page);
+    await page.locator('[data-nav="organize"]').first().click();
+    const picker = page.locator('[data-cl-folder-drop="organize"]');
+    await picker.evaluate(zone => {
+      const data = new DataTransfer();
+      data.items.add(new File(['test drop'], 'path-hidden-by-browser.txt'));
+      zone.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: data }));
+    });
+    const dropDialog = page.locator('#cl-folder-dialog');
+    await dropDialog.waitFor({ state: 'visible' });
+    await dropDialog.getByRole('button', { name: 'Cancel', exact: true }).click();
+    check('browser drop opens the chooser without starting a scan',
+      await page.evaluate(() => !window.ClustrivaLocal.getStatus().organizationJob));
+    await goHome(page);
 
     // Home Start -> suggested Downloads -> apply -> confirm: four deliberate clicks.
     const organizerClicks = { count: 0 };
@@ -161,6 +175,16 @@ async function run() {
     check('an explicitly moved group no longer offers to move the same copy',
       await page.locator('[data-act="ux:local:quarantine"]').isDisabled());
     await page.unroute('**/api/jobs');
+
+    await goHome(page);
+    const interrupted = process.env.CLUSTRIVA_INTERRUPTED_JOB;
+    const resume = page.locator(`[data-act="ux:local:resume-scan:${interrupted}"]`);
+    await resume.click({ timeout: 10000 });
+    await waitForSummary(page, '#organizer-summary');
+    check('Home resumes a scan older than the activity limit in one click',
+      await page.evaluate(id => window.ClustrivaLocal.getStatus().organizationJob?.id === id, interrupted));
+    check('resuming prepares a preview without changing the original file',
+      fs.existsSync(path.join(path.dirname(downloads), 'Documents', 'resume-me.pdf')));
 
     await page.setViewportSize({ width: 480, height: 720 });
     await goHome(page);

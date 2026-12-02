@@ -12,14 +12,16 @@ from pathlib import Path
 import secrets
 import subprocess
 import sys
+import tempfile
 import threading
 import urllib.parse
 
 from .. import __version__ as APP_VERSION
 from .engine import Engine, ValidationError
-from . import error_codes, process
+from . import cleanup, error_codes, holding, locate, process
 from .media import detect_video_parts, merge_videos
 from .installers import InstallManager, availability as install_availability
+from .schedules import ScheduleManager
 
 def pick_folder():
     """Show a native local folder dialog; never trust text typed by a webpage."""
@@ -58,6 +60,12 @@ end run"""
 
 MAX_BODY=32768
 INDEX=Path(__file__).resolve().parents[1] / 'public' / 'index.html'
+# Extra interface files, added to the page when it is served so that features can live outside index.html.
+EXTRAS=(('style',INDEX.parent/'css'/'features.css'),('script',INDEX.parent/'js'/'features.js'))
+
+
+def extras() -> str:
+    return ''.join(f'<{tag}>\n{path.read_text("utf-8")}\n</{tag}>\n' for tag,path in EXTRAS if path.is_file())
 
 
 def quick_folders():
@@ -117,14 +125,17 @@ def status_info(engine: Engine) -> dict:
 
 def create_server(engine: Engine,port:int=0):
     installer=InstallManager()
+    schedules=ScheduleManager(engine)
     synchronous_kinds={'/api/video-merge':'video','/api/restore':'restore','/api/recovery/run':'recovery'}
+    disk=cleanup.ScanService()
     active_requests={}
     active_lock=threading.Lock()
 
     def active_jobs():
         with active_lock:
             requests=list(active_requests.values())
-        return engine.active_jobs()+requests
+        removing=[{'id':'removal','kind':'cleanup','status':'running'}] if disk.removal_running() else []
+        return engine.active_jobs()+requests+removing
 
     class Handler(BaseHTTPRequestHandler):
         server_version='Clustriva/0.6'
@@ -170,6 +181,8 @@ def create_server(engine: Engine,port:int=0):
             if route.path in ('/','/index.html'):
                 html=INDEX.read_text('utf-8').replace('</head>',
                     '<script>window.__clustrivaLocalToken='+json.dumps(self.server.session_token)+';</script></head>',1).replace('__APP_VERSION__',APP_VERSION)
+                head,end,tail=html.rpartition('</body>')
+                html=head+extras()+end+tail
                 self._send(html.encode('utf-8'),'text/html; charset=utf-8');return
             if not route.path.startswith('/api/'):
                 self._json({'error':'Not found'},404);return
@@ -178,7 +191,17 @@ def create_server(engine: Engine,port:int=0):
             try:
                 if route.path=='/api/status':
                     self._json(status_info(engine))
-                elif route.path=='/api/jobs':self._json({'jobs':engine.recent_jobs(),'latest_reversible':engine.latest_reversible_job()})
+                elif route.path=='/api/jobs':self._json({'jobs':engine.recent_jobs(),
+                    'latest_reversible':engine.latest_reversible_job(),'interrupted_scans':engine.interrupted_scans()})
+                elif route.path=='/api/cleanup':
+                    self._json(disk.status())
+                elif route.path=='/api/holding':
+                    self._json(holding.summary(engine))
+                elif route.path=='/api/removal':
+                    self._json(disk.removal_status())
+                elif route.path=='/api/videos':
+                    self._json(engine.video_groups(self._param(params,'job'),self._param(params,'page','1'),
+                                                   self._param(params,'limit','15')))
                 elif route.path=='/api/folders':self._json({'folders':quick_folders()})
                 elif route.path=='/api/media-preview':
                     from .preview_media import preview_media
@@ -191,6 +214,7 @@ def create_server(engine: Engine,port:int=0):
                 elif route.path=='/api/organizer-summary':
                     self._json(engine.organizer_summary(self._param(params,'job')))
                 elif route.path=='/api/rules':self._json({'rules':engine.list_rules()})
+                elif route.path=='/api/schedules':self._json({'schedules':schedules.list()})
                 elif route.path.startswith('/api/installation/'):
                     job=installer.get(route.path[len('/api/installation/'):])
                     if job.get('status')=='completed':Engine.invalidate_dependencies()  # the new tool must show at once
@@ -241,9 +265,33 @@ def create_server(engine: Engine,port:int=0):
                     destination=data['destination'] if 'destination' in data else suggested_destination(source)
                     out={'job':engine.start_scan(source,destination,data.get('options',{}))}
                 elif route=='/api/scan-duplicates':out={'job':engine.start_duplicates(data['source'])}
+                elif route=='/api/scan-videos':out={'job':engine.start_videos(data['source'])}
+                elif route=='/api/cleanup/scan':
+                    disk.start(data.get('root') or str(Path.home()),home=Path.home(),temp=Path(tempfile.gettempdir()),
+                               state=engine.state_dir)
+                    out={'started':True}
+                elif route=='/api/cleanup/cancel':
+                    disk.cancel();out={'cancelled':True}
+                elif route=='/api/cleanup/delete':
+                    disk.start_delete(data.get('items'),data.get('mode'),data.get('confirmation',''),
+                                      home=Path.home(),state=engine.state_dir)
+                    out={'started':True}
+                elif route=='/api/holding/empty':
+                    jobs,mode,phrase=data.get('jobs'),data.get('mode'),data.get('confirmation','')
+                    if mode not in holding.PHRASES:raise ValidationError('Choose what to empty')
+                    count=holding.count_held(engine,jobs)
+                    if phrase!=holding.PHRASES[mode]%count:raise ValidationError('Removal confirmation mismatch')
+                    disk.remover.start('holding',mode,len(jobs),count,
+                        lambda progress,keep_going:holding.purge(engine,jobs,mode,phrase,progress=progress,keep_going=keep_going))
+                    out={'started':True}
+                elif route=='/api/removal/cancel':
+                    disk.cancel_removal();out={'cancelled':True}
+                elif route=='/api/removal/dismiss':
+                    disk.remover.dismiss();out={'dismissed':True}
                 elif route=='/api/scan-images':out={'job':engine.start_images(data['source'])}
                 elif route=='/api/scan-audio':out={'job':engine.start_audio(data['source'])}
                 elif route=='/api/pick-folder':out={'folder':pick_folder()}
+                elif route=='/api/locate-folder':out={'folder':locate.locate_folder(data.get('name'),data.get('children'),Path.home())}
                 elif route=='/api/open-job-folder':
                     open_job_folder(engine.get_job(data['job']))
                     out={'opened':True}
@@ -260,6 +308,12 @@ def create_server(engine: Engine,port:int=0):
                     out=engine.wait_for_preview(pv['id'],timeout=wait)
                 elif route=='/api/rule/preview/cancel':out={'preview':engine.cancel_preview(data['preview'])['preview']}
                 elif route=='/api/rule/revoke':out={'rule':engine.revoke_rule(data['rule'])}
+                elif route=='/api/schedules/save':
+                    out={'schedule':schedules.save(data['rule'],data.get('cadence'),
+                                                   enabled=data.get('enabled'),schedule_id=data.get('schedule'),
+                                                   upsert_rule=True)}
+                elif route=='/api/schedules/delete':out={'deleted':schedules.delete(data['schedule'])}
+                elif route=='/api/scan/resume':out={'job':engine.resume_interrupted_scan(data['job'])}
                 elif route=='/api/command':out={'job':engine.command(data['job'],data['action'])}
                 elif route=='/api/authorize':out={'job':engine.authorize(data['job'],data.get('confirmation',''))}
                 elif route=='/api/apply':out={'result':engine.apply_plan(data['job'],data.get('confirmation',''))}
@@ -291,7 +345,15 @@ def create_server(engine: Engine,port:int=0):
 
         def do_OPTIONS(self):self._json({'error':'CORS disabled'},405)
 
-    server=ThreadingHTTPServer(('127.0.0.1',port),Handler)
+    class Server(ThreadingHTTPServer):
+        def serve_forever(self, poll_interval=0.5):
+            schedules.start()
+            try:
+                super().serve_forever(poll_interval)
+            finally:
+                schedules.stop()
+
+    server=Server(('127.0.0.1',port),Handler)
     server.session_token=secrets.token_urlsafe(32)
     server.active_jobs=active_jobs
     # Callbacks run before the server stops (the native window registers its destroy here). Exit and the

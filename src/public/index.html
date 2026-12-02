@@ -459,6 +459,9 @@ html[data-connected="true"] .mq-nav-label{display:flex;align-items:center;justif
 html[data-connected="true"] .mq-nav-label:hover{color:var(--text-2)}
 html[data-connected="true"] .mq-nav-label .mq-ic{transition:transform .15s}
 html[data-connected="true"] .mq-nav-label[aria-expanded="true"] .mq-ic{transform:rotate(180deg)}
+/* Sidebar groups */
+html[data-connected="true"] .mq-nav-groups{display:flex;flex-direction:column;gap:var(--s3)}
+html[data-connected="true"] .mq-nav-group-title{height:auto;padding:0 var(--s1) var(--s1);pointer-events:none}
 html[data-connected="true"] .mq-nav-item{display:flex;align-items:center;gap:var(--s1);height:40px;padding:0 var(--s1);border-radius:var(--r);color:var(--text-2);font-weight:500;width:100%;text-align:left}
 html[data-connected="true"] .mq-nav-item:hover{background:var(--hover);color:var(--text)}
 html[data-connected="true"] .mq-nav-item[aria-current="page"]{background:var(--accent-soft);color:var(--accent);font-weight:600}
@@ -705,7 +708,8 @@ html[data-connected="true"] .mq-kbd{font-family:inherit;font-size:12px;padding:0
   html[data-connected="true"] .mq-side{position:sticky;top:0;z-index:30;height:auto;flex-direction:row;align-items:center;gap:var(--s2);padding:var(--s1) var(--s2);border-right:0;border-bottom:1px solid var(--border);overflow-x:auto;overflow-y:hidden}
   html[data-connected="true"] .mq-brand b,html[data-connected="true"] .mq-side-foot .mq-privacy,html[data-connected="true"] .mq-side-foot .mq-version,html[data-connected="true"] .mq-nav-label{display:none}
   html[data-connected="true"] .mq-brand{padding:0}
-  html[data-connected="true"] .mq-side nav,html[data-connected="true"] .mq-side-nav-groups{display:flex;flex-direction:row;gap:var(--s1)}
+  html[data-connected="true"] .mq-side nav,html[data-connected="true"] .mq-nav-groups{display:flex;flex-direction:row;gap:var(--s1)}
+  html[data-connected="true"] .mq-nav-group-title{display:none}
   html[data-connected="true"] .mq-nav{flex-direction:row;gap:var(--s1)}
   html[data-connected="true"] .mq-nav[hidden]{display:flex}
   html[data-connected="true"] .mq-nav-item{width:auto;white-space:nowrap;height:32px;padding:0 var(--s1);font-size:13px}
@@ -824,6 +828,21 @@ html[data-connected="true"] .cl-search-row .mq-btn{height:40px}
   html[data-connected="true"] .mq-page .mq-list-row.cl-job{flex-wrap:wrap}
   html[data-connected="true"] .mq-page .mq-card .mq-thumbs{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
+html[data-connected="true"] .cl-routine-schedule summary{cursor:pointer;color:var(--accent);width:fit-content}
+html[data-connected="true"] .cl-routine-schedule[open]>summary{margin-bottom:var(--s2)}
+html[data-connected="true"] .cl-schedule-time{width:104px}
+@media(prefers-reduced-motion:no-preference){
+  html[data-connected="true"] .cl-routine-schedule[open]>.mq-stack-8{animation:cl-routine-appear .18s cubic-bezier(.2,.72,.3,1)}
+}
+@keyframes cl-routine-appear{from{opacity:0;transform:translateY(-3px)}to{opacity:1;transform:translateY(0)}}
+html[data-connected="true"] .cl-drop-status:empty{display:none}
+html[data-connected="true"] .cl-drop-hint{display:none}
+html[data-connected="true"] .cl-scan-panel.is-dragging>.cl-drop-hint{display:block}
+html[data-connected="true"] .cl-scan-panel.is-dragging{border-color:var(--accent);background:var(--accent-soft);box-shadow:var(--focus)}
+@media(prefers-reduced-motion:no-preference){
+  html[data-connected="true"] .cl-scan-panel{transition:background-color .18s ease,border-color .18s ease,box-shadow .22s cubic-bezier(.2,.8,.2,1),transform .22s cubic-bezier(.2,.8,.2,1)}
+  html[data-connected="true"] .cl-scan-panel.is-dragging{transform:translateY(-1px)}
+}
 </style>
 </head>
 <body>
@@ -853,6 +872,127 @@ html[data-connected="true"] .cl-search-row .mq-btn{height:40px}
 <div class="shell"><aside class="sidebar"><div class="brand"><span class="logo">M.</span><span class="brand-name">Clustriva<small>Smart library</small></span></div><div><div class="nav-title" id="navtitle">WORKSPACE</div><nav aria-label="Main navigation" class="nav" id="nav"></nav></div><div class="side-bottom"><div class="privacy"><div class="privacy-top" id="privacy-title"></div><p id="privacy-copy"></p></div><div class="side-footer" id="side-footer"></div></div></aside><main class="main" tabindex="-1"><div class="topbar"><div class="breadcrumb" id="breadcrumb"></div><div class="top-actions"><span class="status-chip"><span class="status-dot"></span><span id="demo-chip"></span></span><button class="top-btn" data-act="settings-shortcut" id="top-settings"></button></div></div><div id="view"></div></main></div>
 <div aria-labelledby="modal-heading" aria-modal="true" class="modal-layer" id="modal-layer" role="dialog"><div class="modal"><span class="badge accent" id="modal-badge"></span><h2 id="modal-heading"></h2><p id="modal-description"></p><pre hidden="" id="modal-details"></pre><div class="modal-footer"><button class="btn secondary" data-act="close-modal" id="modal-close"></button></div></div></div>
 <div aria-live="polite" class="toast" id="toast" role="status"></div>
+<script data-clustriva-folder-drop>
+(function (root, factory) {
+  'use strict';
+  var api = factory(root || {});
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  if (root) root.ClustrivaFolderDrop = api;
+}(typeof window !== 'undefined' ? window : null, function (root) {
+  'use strict';
+
+  var pendingNativeDrop = null;
+
+  function absoluteFolder(value) {
+    if (typeof value !== 'string') return '';
+    var folder = value;
+    return /^[A-Za-z]:[\\/]/.test(folder) || /^\\\\[^\\]/.test(folder) || /^\//.test(folder) ? folder : '';
+  }
+
+  async function defaultNativeResolver(timeStamp) {
+    if (!root.pywebview || !Number.isFinite(timeStamp)) return null;
+    return new Promise(function (resolve) {
+      var timer = setTimeout(function () {
+        if (pendingNativeDrop?.resolve === resolve) pendingNativeDrop = null;
+        resolve(null);
+      }, 1500);
+      pendingNativeDrop = { resolve, timer, timeStamp };
+    });
+  }
+
+  root.clustrivaNativeFolderDrop = function (payload) {
+    var token = root.__clustrivaLocalToken;
+    var pending = pendingNativeDrop;
+    if (!root.pywebview || typeof token !== 'string' || !token ||
+        !pending || payload?.token !== token || payload.timeStamp !== pending.timeStamp) return false;
+    pendingNativeDrop = null;
+    clearTimeout(pending.timer);
+    var folder = absoluteFolder(payload.folder);
+    pending.resolve(folder ? { authenticated: true, folder } : null);
+    return true;
+  };
+
+  function createController(options) {
+    options = options || {};
+    var zone = options.zone, chooseButton = options.chooseButton, status = options.status;
+    var requestChoose = options.requestChoose, onFolder = options.onFolder;
+    var onError = options.onError || function () {};
+    var resolveNativeDrop = options.resolveNativeDrop || defaultNativeResolver;
+    var dragDepth = 0, busy = false;
+    if (!zone || !chooseButton || typeof requestChoose !== 'function' || typeof onFolder !== 'function') {
+      throw new TypeError('Folder drop requires a zone, Choose button, requestChoose and onFolder');
+    }
+    function setDragging(active) { zone.classList[active ? 'add' : 'remove']('is-dragging'); }
+    function message(text) { if (status) status.textContent = text || ''; }
+    function isFileDrag(event) {
+      const types = event.dataTransfer?.types;
+      return !types || Array.from(types).includes('Files');
+    }
+    function dragEnter(event) {
+      if (!isFileDrag(event)) return;
+      event.preventDefault();
+      dragDepth += 1;
+      setDragging(true);
+    }
+    function dragOver(event) {
+      if (!isFileDrag(event)) return;
+      event.preventDefault();
+      if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy';
+    }
+    function dragLeave() {
+      dragDepth = Math.max(0, dragDepth - 1);
+      if (!dragDepth) {
+        setDragging(false);
+      }
+    }
+    async function useChooser() {
+      message(options.chooseMessage || 'Choose the folder to continue.');
+      chooseButton.focus({ preventScroll: true });
+      await requestChoose();
+    }
+    async function drop(event) {
+      if (!isFileDrag(event)) return;
+      event.preventDefault();
+      dragDepth = 0;
+      setDragging(false);
+      if (busy) return;
+      busy = true; zone.setAttribute('aria-busy', 'true'); message(options.checkMessage || 'Checking the dropped folder…');
+      var located = typeof root.clustrivaLocateDrop === 'function' ? root.clustrivaLocateDrop(event) : null;
+      try {
+        var reply;
+        try { reply = await resolveNativeDrop(event.timeStamp); } catch (_) { reply = null; }
+        var folder = reply && reply.authenticated === true ? absoluteFolder(reply.folder) : '';
+        if (!folder && located) { try { folder = absoluteFolder(await located); } catch (_) { folder = ''; } }
+        if (folder) { message(''); await onFolder(folder); }
+        else await useChooser();
+      } catch (error) {
+        onError(error);
+      } finally { busy = false; zone.removeAttribute('aria-busy'); }
+    }
+    function choose(event) { if (event) event.preventDefault(); Promise.resolve(requestChoose()).catch(onError); }
+    zone.addEventListener('dragenter', dragEnter); zone.addEventListener('dragover', dragOver);
+    zone.addEventListener('dragleave', dragLeave); zone.addEventListener('drop', drop);
+    if (options.bindChoose !== false) chooseButton.addEventListener('click', choose);
+    return { destroy: function () {
+      zone.removeEventListener('dragenter', dragEnter); zone.removeEventListener('dragover', dragOver);
+      zone.removeEventListener('dragleave', dragLeave); zone.removeEventListener('drop', drop);
+      chooseButton.removeEventListener('click', choose);
+    }};
+  }
+
+  function mount(options) {
+    options = options || {};
+    var zone = options.zone || root.document.querySelector('[data-cl-folder-drop]');
+    if (!zone) throw new Error('Folder drop zone was not found');
+    return createController(Object.assign({}, options, {
+      zone: zone,
+      chooseButton: options.chooseButton || zone.querySelector('[data-cl-folder-choose]'),
+      status: options.status || zone.querySelector('[data-cl-folder-status]')
+    }));
+  }
+  return { createController: createController, defaultNativeResolver: defaultNativeResolver, mount: mount };
+}));
+</script>
 <script>
 const icon=id=>`<svg class="ico" aria-hidden="true"><use href="#i-${id}"></use></svg>`;
 const t=(key)=> (translations[state.lang]&&translations[state.lang][key])||key;
@@ -905,7 +1045,8 @@ function settings(){return `${header('Preferences','Dependencies & preferences',
 <aside class="panel settings-card" style="align-self:start"><div class="section-head"><h2>${t('Safety preferences')}</h2>${icon('lock')}</div>${toggleRow('Quarantine instead of permanent deletion','quarantine')}${toggleRow('Protect highest-quality originals','original')}${toggleRow('Include subfolders','recursive')}<div class="note" style="margin:15px 0">${icon('shield')} ${t('No deletions · review first')}</div>${button(t('Undo history'),'undo','secondary')}</aside></div>`}
 function applyTheme(){if(state.theme==='system')delete document.documentElement.dataset.theme;else document.documentElement.dataset.theme=state.theme;document.documentElement.lang=state.lang==='zh'?'zh-Hans':state.lang}
 function render(){applyTheme();el('#nav').innerHTML=navItems.map(([id,ic,label])=>`<button class="${state.view===id?'active':''}" data-nav="${id}" aria-current="${state.view===id?'page':'false'}" title="${t(label)}">${icon(ic)}<span class="nav-caption">${t(label)}</span></button>`).join('');el('#navtitle').textContent=t('WORKSPACE');el('#privacy-title').innerHTML=icon('shield')+t('Private workspace');el('#privacy-copy').textContent=t('No real file changes');el('#side-footer').textContent='Clustriva · v0.2 · '+t('Local preview');el('#breadcrumb').textContent='MELOSHELF / '+t(navItems.find(n=>n[0]===state.view)[2]);el('#demo-chip').textContent=t('Demo only · nothing is deleted');el('#top-settings').innerHTML=icon('gear')+t('Preferences');el('#view').innerHTML=({home,music,photos:pictures,videos,organize,settings})[state.view]();document.title='Clustriva · '+t(navItems.find(n=>n[0]===state.view)[2])}
-function navigate(view){state.view=view;render();window.scrollTo({top:0,behavior:'smooth'})}
+let navigationRevision=0;
+function navigate(view){if(view!==state.view)navigationRevision++;state.view=view;render();window.scrollTo({top:0,behavior:'smooth'})}
 let toastTimer;
 function toast(message){const box=el('#toast');box.textContent=message;box.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>box.classList.remove('show'),2600)}
 function modal(title,description,details=''){el('#modal-heading').textContent=t(title);el('#modal-description').textContent=t(description);el('#modal-badge').textContent=t('Safe preview');const pre=el('#modal-details');pre.textContent=details;pre.hidden=!details;el('#modal-close').textContent=t('Close');el('#modal-layer').classList.add('open');el('#modal-close').focus()}
@@ -1381,7 +1522,7 @@ render();
     orgVideoDate:[['off','No date folders'],['year','Year only'],['month','Year → Month']],
     orgVideoOrder:[['length','Duration → Date'],['date','Date → Duration']],
     orgPictureDate:[['off','No date folders'],['year','Year only'],['month','Year → Month']],
-    orgPictureCategory:[['off','No category folders']],
+    orgPictureCategory:[['off','No category folders'],['on','Category folders']],
     orgPictureOrder:[['category','Category → Date'],['date','Date → Category']]
   };
   for(const [id,items] of Object.entries(ORG_OPTIONS))selectData[id]=items;
@@ -1576,6 +1717,24 @@ render();
   const localEngine={connected:false,checked:false,source:'',destination:'',organizationJob:null,duplicateJob:null,imageJob:null,audioJob:null,organization:null,duplicates:null,imageGroups:null,audioMatches:null,audioPage:1,videoGroups:null,videoDestination:'',
     page:1,dupPage:1,imagePage:1,statusFilter:'all',selection:new Set(),selectAll:false,history:[],rules:[],tools:null,installationJob:null,busy:false,error:'',notice:''};
   const CL_LANG={
+    "Or drop a folder here.":{"fr": "Ou déposez un dossier ici.", "es": "O suelta una carpeta aquí.", "zh": "也可以将文件夹拖到这里。"},
+    "Drop a folder here to open the folder picker.":{"fr": "Déposez un dossier ici pour ouvrir le sélecteur.", "es": "Suelta una carpeta aquí para abrir el selector.", "zh": "将文件夹拖到这里以打开文件夹选择器。"},
+    "Choose the folder to continue.":{"fr": "Choisissez le dossier pour continuer.", "es": "Elige la carpeta para continuar.", "zh": "选择文件夹以继续。"},
+    "Checking the dropped folder…":{"fr": "Vérification du dossier déposé…", "es": "Comprobando la carpeta…", "zh": "正在检查拖入的文件夹…"},
+    "Resume scan":{"fr": "Reprendre l’analyse", "es": "Reanudar análisis", "zh": "恢复扫描"},
+    "Schedule":{"fr": "Planification", "es": "Programación", "zh": "计划"},
+    "Daily":{"fr": "Chaque jour", "es": "Cada día", "zh": "每天"},
+    "Repeat on":{"fr": "Répéter le", "es": "Repetir el", "zh": "重复日期"},
+    "Time (24-hour)":{"fr": "Heure (24 h)", "es": "Hora (24 horas)", "zh": "时间（24 小时制）"},
+    "Next preview":{"fr": "Prochain aperçu", "es": "Próxima vista previa", "zh": "下次预览"},
+    "Save schedule":{"fr": "Enregistrer la planification", "es": "Guardar programación", "zh": "保存计划"},
+    "Open scheduled preview":{"fr": "Ouvrir l’aperçu planifié", "es": "Abrir vista previa programada", "zh": "打开计划预览"},
+    "Pause schedule":{"fr": "Suspendre la planification", "es": "Pausar programación", "zh": "暂停计划"},
+    "Enable schedule":{"fr": "Activer la planification", "es": "Activar programación", "zh": "启用计划"},
+    "Remove schedule":{"fr": "Supprimer la planification", "es": "Eliminar programación", "zh": "移除计划"},
+    "Enter a time from 00:00 to 23:59.":{"fr": "Saisissez une heure entre 00:00 et 23:59.", "es": "Introduce una hora entre las 00:00 y las 23:59.", "zh": "请输入 00:00 至 23:59 的时间。"},
+    "Prepare a preview on this schedule. Review it before moving files.":{"fr": "Préparez un aperçu selon cette planification. Examinez-le avant de déplacer les fichiers.", "es": "Prepara una vista previa según esta programación. Revísala antes de mover archivos.", "zh": "按计划准备预览。移动文件前请先审阅。"},
+    "Finish the current scan before resuming another.":{"fr": "Terminez l’analyse en cours avant d’en reprendre une autre.", "es": "Termina el análisis actual antes de reanudar otro.", "zh": "请完成当前扫描后再恢复另一项扫描。"},
     "By year":{"fr":"Par année","es":"Por año","zh":"按年"},
     "By year and month":{"fr":"Par année et mois","es":"Por año y mes","zh":"按年月"},
     "Separate short and long videos":{"fr":"Séparer les vidéos courtes et longues","es":"Separar vídeos cortos y largos","zh":"区分长视频和短视频"},
@@ -1706,6 +1865,11 @@ render();
     "Tidy a folder":{"fr":"Ranger un dossier","es":"Ordenar una carpeta","zh":"整理文件夹"},
     "Put files in folders by type.":{"fr":"Rangez les fichiers dans des dossiers par type.","es":"Organice los archivos en carpetas por tipo.","zh":"按类型将文件整理到文件夹中。"},
     "Put files in folders by type. See the plan before anything moves.":{"fr":"Rangez les fichiers dans des dossiers par type. Consultez le plan avant tout déplacement.","es":"Organice los archivos en carpetas por tipo. Revise el plan antes de mover los archivos.","zh":"按类型将文件整理到文件夹中。移动前可先查看整理方案。"},
+    "Clean up":{"fr":"Nettoyer","es":"Limpiar","zh":"整理清理"},
+    "Find duplicates":{"fr":"Trouver les doublons","es":"Buscar duplicados","zh":"查找重复项"},
+    "History":{"fr":"Historique","es":"Historial","zh":"历史记录"},
+    "More":{"fr":"Plus","es":"Más","zh":"更多"},
+    "Show or hide the menu":{"fr":"Afficher ou masquer le menu","es":"Mostrar u ocultar el menú","zh":"显示或隐藏菜单"},
     "Choose a folder":{"fr":"Choisir un dossier","es":"Elegir una carpeta","zh":"选择文件夹"},
     "Find duplicate files":{"fr":"Rechercher les fichiers en double","es":"Buscar archivos duplicados","zh":"查找重复文件"},
     "Find identical copies and keep one of each.":{"fr":"Trouvez les copies identiques et conservez-en une de chaque.","es":"Busque copias idénticas y conserve una de cada grupo.","zh":"查找完全相同的副本，并为每组保留一个。"},
@@ -1775,6 +1939,11 @@ render();
     "Nothing moves unless you tick a group.":{"fr": "Rien ne bouge tant que vous ne cochez pas un groupe.", "es": "No se mueve nada si no marca un grupo.", "zh": "只有勾选的组才会移动。"},
     "Will keep":{"fr":"À conserver","es":"Se conservará","zh":"将保留"},
     "Kept":{"fr":"Conservé","es":"Conservado","zh":"已保留"},
+    "Compare videos":{"fr": "Comparer les vidéos", "es": "Comparar vídeos", "zh": "比较视频"},
+    "Emptied":{"fr": "Vidé", "es": "Vaciado", "zh": "已清空"},
+    "Same footage, other size":{"fr": "Même vidéo, autre taille", "es": "Mismo vídeo, otro tamaño", "zh": "同一内容，不同尺寸"},
+    "Remove junk and big files":{"fr": "Retirer l’inutile et les gros fichiers", "es": "Quitar basura y archivos grandes", "zh": "清理垃圾和大文件"},
+    "Sort pictures into categories: screenshots, scanned documents, camera photos and graphics":{"fr": "Classer les images : captures d’écran, documents numérisés, photos d’appareil et graphismes", "es": "Clasificar imágenes: capturas, documentos escaneados, fotos de cámara y gráficos", "zh": "按类别整理图片：截图、扫描文档、相机照片和图形"},
     "Movies":{"fr":"Films","es":"Películas","zh":"影片"},
     "Install Chromaprint in Terminal, then restart Clustriva.":{"fr":"Installez Chromaprint dans Terminal, puis redémarrez Clustriva.","es":"Instala Chromaprint en Terminal y vuelve a abrir Clustriva.","zh":"请在终端安装 Chromaprint，然后重启 Clustriva。"},
     "Similar is not the same as identical. Look before you set files aside. You can undo.":{"fr": "Similaire ne veut pas dire identique. Vérifiez avant de mettre des fichiers de côté. Vous pouvez annuler.", "es": "Parecido no es idéntico. Revise antes de apartar archivos. Puede deshacerlo.", "zh": "相似不等于相同。移开文件前请先查看。可以撤销。"},
@@ -2024,17 +2193,17 @@ render();
   const statusText={
     queued:'Waiting to start',running:'Checking files',paused:'Paused',cancelled:'Cancelled',
     completed:'Scan complete',failed:'Could not finish',applying:'Moving files',quarantining:'Moving copies',
-    applied:'Files organized',quarantined:'Extra copies moved',restored:'Files restored',
+    applied:'Files organized',quarantined:'Extra copies moved',restored:'Files restored',purged:'Emptied',
     needs_recovery:'Needs attention',interrupted:'Interrupted'
   };
-  const jobNames={organize:'Organize files',duplicates:'Find duplicates',images:'Compare photos',audio:'Compare songs',rule_preview:'Rule preview',video:'Join video clips',restore:'Restoring files',recovery:'Finish interrupted work'};
+  const jobNames={organize:'Organize files',duplicates:'Find duplicates',images:'Compare photos',audio:'Compare songs',videos:'Compare videos',rule_preview:'Rule preview',video:'Join video clips',restore:'Restoring files',recovery:'Finish interrupted work'};
   const kText=(label)=>le(lt(label));
   const kv=(key,vars)=>Object.entries(vars).reduce((value,[name,n])=>value.replaceAll('{'+name+'}',String(n)),lt(key));
   const activeJobStates=['queued','running','paused','applying','quarantining'];
   const canUndo=j=>j?.status==='applied'||j?.status==='quarantined';
   const latestUndo=()=>localEngine.latestReversible;
 
-  const mqClasses=new Set('accent actions app auto between big-num brand btn callout callout-act card card-head cell check check-box check-text chip clear count ctl danger dev-link dialog dialog-actions disclosure divider done dot ds-table error-text fact facts field flat fold fold-head gap-16 gap-24 gap-8 ghost go grid-2 grid-3 grid-auto grow h2 h3 help hide-sm ic icon icon-box info input invalid kbd keep label lead lg link list list-row logo main meta mono muted name nav nav-item nav-label num page page-head pager path picked picker-item picker-list pill popover primary privacy progress right row scrim section section-head seg select select-trigger select-value setting side side-foot side-nav-groups sm small space-demo stack-16 stack-24 stack-8 stat stepper sub-list success swatch switch switch-track t1 t2 t3 t4 t5 t6 table table-wrap task task-foot task-main thumb thumbs tiny toast toasts tool unit up version warn wrap'.split(' '));
+  const mqClasses=new Set('nav-groups nav-group-title accent actions app auto between big-num brand btn callout callout-act card card-head cell check check-box check-text chip clear count ctl danger dev-link dialog dialog-actions disclosure divider done dot ds-table error-text fact facts field flat fold fold-head gap-16 gap-24 gap-8 ghost go grid-2 grid-3 grid-auto grow h2 h3 help hide-sm ic icon icon-box info input invalid kbd keep label lead lg link list list-row logo main meta mono muted name nav nav-item nav-label num page page-head pager path picked picker-item picker-list pill popover primary privacy progress right row scrim section section-head seg select select-trigger select-value setting side side-foot side-nav-groups sm small space-demo stack-16 stack-24 stack-8 stat stepper sub-list success swatch switch switch-track t1 t2 t3 t4 t5 t6 table table-wrap task task-foot task-main thumb thumbs tiny toast toasts tool unit up version warn wrap'.split(' '));
   function mqMarkup(markup){
     return markup.replace(/\bclass="([^"]*)"/g,(_,names)=>'class="'+names.split(/\s+/).filter(Boolean).flatMap(name=>
       name==='select-trigger'?[name,'mq-'+name]:mqClasses.has(name)?['mq-'+name]:[name]
@@ -2099,6 +2268,15 @@ render();
     ['photos','Similar photos','image'],['music','Similar music','music'],['videos','Join video parts','film'],
     ['jobs','Recent activity','clock']
   ];
+  const mqNavLayout=[['',['home']],['Clean up',['organize','space','videos']],['Find duplicates',['groups','photos','music','similarvideos']],['History',['jobs']]];
+  function mqNavGroups(){
+    const byId=new Map(mqRoutes.map(route=>[route[0],route]));
+    const used=new Set();
+    const groups=mqNavLayout.map(([title,ids])=>[title,ids.filter(id=>byId.has(id)).map(id=>{used.add(id);return byId.get(id)})]).filter(([,routes])=>routes.length);
+    const rest=mqRoutes.filter(route=>!used.has(route[0]));
+    if(rest.length)groups.push(['More',rest]);
+    return groups;
+  }
   const mqAdvanced=[['library','Library','list'],['rules','Routines','repeat']];
   let mqAdvancedOpen=false;
   const mqOfflineSidebar=document.querySelector('.shell aside').outerHTML;
@@ -2108,10 +2286,10 @@ render();
     const selected=state.view==='history'?'jobs':state.view;
     const expanded=mqAdvancedOpen;
     const running=localEngine.history.filter(job=>['running','applying','quarantining'].includes(job.status)).length;
-    const item=([route,label,icon])=>`<button type="button" class="nav-item" data-nav="${route}" ${selected===route?'aria-current="page"':''}>${mqIcon(icon)}<span class="nav-caption">${kText(label)}</span>${route==='jobs'&&running?`<span class="count" aria-label="${le(kv('{count} running',{count:running}))}">${fmt(running)}</span>`:''}</button>`;
+    const item=([route,label,icon])=>`<button type="button" class="nav-item" data-nav="${route}" title="${kText(label)}" ${selected===route?'aria-current="page"':''}>${mqIcon(icon)}<span class="nav-caption">${kText(label)}</span>${route==='jobs'&&running?`<span class="count" aria-label="${le(kv('{count} running',{count:running}))}">${fmt(running)}</span>`:''}</button>`;
     const scroll=side.scrollLeft;
-    side.innerHTML=mqMarkup(`<div class="brand">${mqBrand}<b>Clustriva</b></div>
-      <nav class="nav" id="nav" aria-label="${kText('Main navigation')}">${mqRoutes.map(item).join('')}</nav>
+    side.innerHTML=mqMarkup(`<button type="button" class="brand" data-side-toggle title="${kText('Show or hide the menu')}" aria-label="${kText('Show or hide the menu')}" aria-expanded="${document.documentElement.dataset.side!=='collapsed'}">${mqBrand}<b>Clustriva</b></button>
+      <div class="nav-groups" id="nav" role="group" aria-label="${kText('Main navigation')}">${mqNavGroups().map(([title,routes])=>`<nav class="nav" ${title?`aria-label="${kText(title)}"`:''}>${title?`<div class="nav-label nav-group-title" aria-hidden="true">${kText(title)}</div>`:''}${routes.map(item).join('')}</nav>`).join('')}</div>
       <div class="stack-8 mq-advanced"><button type="button" class="nav-label" data-act="ux:local:advanced-toggle" aria-controls="cl-advanced-nav" aria-expanded="${expanded}">${kText('Advanced')}${mqIcon('down',16)}</button>
         <nav id="cl-advanced-nav" class="nav" aria-label="${kText('Advanced')}" ${expanded?'':'hidden'}>${mqAdvanced.map(item).join('')}</nav></div>
       <div class="side-foot"><nav class="nav" aria-label="${kText('Settings')}">${item(['settings','Settings','gear'])}</nav>
@@ -2156,8 +2334,9 @@ render();
   function liveHome(){
     const task=(icon,title,copy,target,names)=>`<div class="card task"><button type="button" class="task-main" data-act="ux:local:go:${target}"><div class="icon-box accent">${mqIcon(icon)}</div>
       <div class="stack-8"><span class="h3">${kText(title)}</span><span class="muted">${kText(copy)}</span></div><span class="go">${kText('Start')} ${mqIcon('right',16)}</span></button>
-      <div class="task-foot"><span class="small muted">${kText('Quick:')}</span>${mqQuickFolders(target==='groups'?'dupes':'organize',names)}</div></div>`;
+      ${(chips=>chips?`<div class="task-foot"><span class="small muted">${kText('Quick:')}</span>${chips}</div>`:'')(mqQuickFolders(target==='groups'?'dupes':'organize',names))}</div>`;
     const undo=latestUndo();
+    const interrupted=(localEngine.interruptedScans||[])[0];
     const continuing=localEngine.history.find(job=>flowKinds[job.kind]&&!job.rule_preview&&activeJobStates.includes(job.status))||
       localEngine.history.find(job=>flowKinds[job.kind]&&!job.rule_preview&&job.status==='completed');
     const recovery=localEngine.history.some(job=>job.status==='needs_recovery');
@@ -2174,10 +2353,10 @@ render();
           <div class="task-foot">${undo?`<span class="small grow">${le(libName(undo.source))}</span>${mqButton('Undo','restore:'+undo.id,{style:'sm',icon:'undo'})}`:`<span class="small muted">${kText('Nothing to undo yet.')}</span>`}</div></div>
       </div>
       <section class="section"><div class="section-head"><h2 class="h2">${kText('More tools')}</h2></div>
-        <div class="grid-3">${[['photos','image','Similar photos','Edits, resizes and bursts'],['music','music','Similar music','Same song, different files'],['videos','film','Join video parts','Part 1, part 2... into one video']].map(([route,icon,title,description])=>`<button type="button" class="tool" data-act="ux:local:go:${route}"><div class="icon-box">${mqIcon(icon)}</div><div class="grow"><b>${kText(title)}</b><span class="small muted">${kText(description)}</span></div>${mqIcon('right',16)}</button>`).join('')}</div>
+        <div class="grid-3">${[['photos','image','Similar photos','Edits, resizes and bursts'],['music','music','Similar music','Same song, different files'],['videos','film','Join video parts','Part 1, part 2... into one video'],['similarvideos','film','Similar videos','Same footage, other size'],['space','box','Free up space','Remove junk and big files']].map(([route,icon,title,description])=>`<button type="button" class="tool" data-act="ux:local:go:${route}"><div class="icon-box">${mqIcon(icon)}</div><div class="grow"><b>${kText(title)}</b><span class="small muted">${kText(description)}</span></div>${mqIcon('right',16)}</button>`).join('')}</div>
       </section>
       <section class="section"><div class="section-head"><h2 class="h2">${kText('Recent activity')}</h2>${mqButton('See all','go:jobs',{style:'ghost sm'})}</div>
-        <div class="card">${mqActivityRows(localEngine.history.slice(0,3))}${continuing?mqButton('Continue','open-job:'+continuing.id,{style:'sm'}):''}</div>
+        <div class="card">${mqActivityRows(localEngine.history.slice(0,3))}${interrupted?`<div class="row between gap-8"><span class="small muted">${le(libName(interrupted.source))}</span>${mqButton('Resume scan','resume-scan:'+interrupted.id,{style:'sm'})}</div>`:''}${continuing?mqButton('Continue','open-job:'+continuing.id,{style:'sm'}):''}</div>
       </section></div>`;
   }
   function jobProgress(job){
@@ -2222,21 +2401,41 @@ render();
     const actions={organize:'scan',dupes:'dupes:scan',images:'images:scan',audio:'audio:scan',video:'video:detect'};
     const disabled=Boolean(localEngine.scanStarting||activeJobStates.includes(liveCurrent(kind)?.status));
     const quick=mqQuickFolders(kind,{audio:['Music','Downloads'],video:['Movies','Videos','Downloads'],images:['Pictures','Downloads']}[kind]||['Downloads','Desktop','Documents','Pictures']);
-    return `<section class="card cl-scan-panel"><div class="stack-8"><h2 class="h3">${kText(title)}</h2><p class="muted">${kText(hint)}</p></div>
+    const dropHint=window.clustrivaNativeDropEnabled?'Or drop a folder here.':'Drop a folder here to open the folder picker.';
+    return `<section class="card cl-scan-panel" data-cl-folder-drop="${kind}" aria-label="${le(lt(dropHint))}"><div class="stack-8"><h2 class="h3">${kText(title)}</h2><p class="muted">${kText(hint)}</p></div>
       <div class="row wrap gap-16">${mqButton('Choose a folder','choose:'+kind,{style:'primary lg',icon:'folder',disabled})}
         ${quick&&!disabled?`<div class="row wrap gap-8"><span class="small muted">${kText('Or pick one:')}</span>${quick}</div>`:''}</div>
+      <p class="small muted cl-drop-hint" aria-hidden="true">${le(lt(dropHint))}</p>
+      <p class="small muted cl-drop-status" data-cl-folder-status role="status" aria-live="polite"></p>
       <details ${localEngine.manualFields?'open':''} data-ui-details="scan-options">
         <summary class="link small">${kText('Type a folder path instead')}</summary>
         <div class="stack-16">${fields}<div class="actions">${lb(labels[kind],actions[kind],false,disabled)}</div></div>
       </details></section>
       ${kind==='organize'&&includeSorting?`<section class="card"><details data-ui-details="sorting-options"><summary class="disclosure">${mqIcon('right',16)}${kText('Sorting options')}</summary>${liveOrganizerOptions()}${mqRegistry()}</details></section>`:''}`;
   }
+  function attachFolderDrops(){
+    for(const zone of document.querySelectorAll('[data-cl-folder-drop]:not([data-drop-bound])')){
+      const kind=zone.dataset.clFolderDrop;
+      const button=zone.querySelector('[data-act="ux:local:choose:'+kind+'"]');
+      if(!button||button.disabled)continue;
+      const view=state.view;
+      const current=()=>zone.isConnected&&state.view===view;
+      window.ClustrivaFolderDrop.mount({
+        zone,chooseButton:button,bindChoose:false,
+        chooseMessage:lt('Choose the folder to continue.'),checkMessage:lt('Checking the dropped folder…'),
+        requestChoose:()=>current()&&chooseFlowFolder(kind),
+        onFolder:folder=>current()&&startLiveScan(kind,folder,true),
+        onError:error=>{if(current())localError(error)}
+      });
+      zone.dataset.dropBound='true';
+    }
+  }
   function mqRegistry(){
     return `<details class="cl-disclosure" data-ui-details="file-types"><summary>${kText('Supported file types')}</summary>
       <label class="org-search-label" for="org-ext-query">${kText('Search extensions or groups')}</label>
       <div class="input">${mqIcon('search',16)}<input type="search" id="org-ext-query" value="${le(orgview.extQuery)}"></div>
       <div id="org-registry-results">${orgRegistry()}</div>
-      <p class="small muted">${kText('Picture categories (Flowers, Beach, People…) are unavailable until a real local classifier is connected.')}</p></details>`;
+      <label class="check cl-categories"><input type="checkbox" data-cl-categories ${state.orgPictureCategory==='on'?'checked':''}/><span>${kText('Sort pictures into categories: screenshots, scanned documents, camera photos and graphics')}</span></label></details>`;
   }
   function folderFields(kind){
     const source=`<label>${kText('Source folder')}<input id="cl-source" autocomplete="off" spellcheck="false" value="${le(localEngine.source)}"/>${lb('Browse…','pick:source')}</label>`;
@@ -2390,7 +2589,7 @@ render();
   async function openSavedJob(id){
     const job=await localAPI('/api/jobs/'+encodeURIComponent(id));
     const kind=flowKinds[job.job.kind];
-    if(!kind)return;
+    if(!kind){window.ClustrivaFeatures?.openJob?.(job.job);return}
     if(job.job.rule_preview){navigate('rules');return}
     if(localEngine[flowJobs[kind]]?.id!==id){
       if(kind==='organize'){localEngine.organization=null;localEngine.page=1;localEngine.statusFilter='all';localEngine.planDetails=false;}
@@ -2409,7 +2608,7 @@ render();
   const liveCurrent=(kind)=>localEngine[flowJobs[kind]];
   const liveEntry=(kind)=>kind==='dupes'?localEngine.duplicates:localEngine.organization;
   const liveStatus=(job)=>job?.status||'idle';
-  function liveJobActions(j){if(!j)return '';return `<div class="cl-live-actions">${['queued','running'].includes(j.status)?lb('Pause','job:pause:'+j.id):''}${j.status==='paused'?lb('Resume','job:resume:'+j.id):''}${['queued','running','paused'].includes(j.status)?lb('Cancel','job:cancel:'+j.id):''}${canUndo(j)?lb('Undo','restore:'+j.id):''}</div>`}
+  function liveJobActions(j){if(!j)return '';return `<div class="cl-live-actions">${['queued','running'].includes(j.status)?lb('Pause','job:pause:'+j.id):''}${j.status==='paused'?lb('Resume','job:resume:'+j.id):''}${j.status==='interrupted'&&(flowKinds[j.kind]||j.kind==='videos')&&!j.rule_preview?lb('Resume scan','resume-scan:'+j.id):''}${['queued','running','paused'].includes(j.status)?lb('Cancel','job:cancel:'+j.id):''}${canUndo(j)?lb('Undo','restore:'+j.id):''}</div>`}
   function livePlanRows(){const p=localEngine.organization?.plan;if(!p)return '';
     return `<div class="cl-results"><div class="cl-summary">${le(lt('Real preview'))} · ${p.total} results · page ${p.page} · <b>${le(liveStatus(localEngine.organizationJob))}</b></div>
       <div class="cl-table-container" style="overflow-x:auto"><table class="cl-table"><thead><tr><th>${le(lt('File'))}</th><th>${le(lt('Target'))}</th><th>${le(lt('Status'))}</th><th>${le(lt('Date source'))}</th></tr></thead><tbody>${p.items.map(x=>`<tr><td title="${le(x.source)}">${le(libName(x.source))}</td><td title="${le(x.destination)}">${le(libTail(x.destination))}</td><td><span class="cl-state ${x.status==='ready'?'cl-ok':'cl-warn'}">${kText({ready:'Ready',review:'Manual review',moved:'Moved',failed:'Failed',restored:'Restored'}[x.status]||x.status)}</span><small>${le(plainReason(x.reason))}</small></td><td>${le((x.metadata&&x.metadata.date_source)||'')}</td></tr>`).join('')||'<tr><td colspan="4">No results</td></tr>'}</tbody></table></div>
@@ -2698,12 +2897,49 @@ render();
     const panel=exitPanel();
     return panel?`<section class="section cl-app" aria-labelledby="cl-app-title"><h2 id="cl-app-title" class="h2 cl-app-title">${kText('Application')}</h2><div class="card">${mqSetting('Version',`Clustriva ${APP_VERSION}`)}${panel}</div></section>`:'';
   }
+  async function loadSchedules({fresh=false}={}){
+    if(localEngine.scheduleLoading){
+      if(!fresh)return localEngine.scheduleLoading;
+      await localEngine.scheduleLoading.catch(()=>{});
+      return loadSchedules({fresh:true});
+    }
+    const request=localAPI('/api/schedules').then(({schedules})=>{
+      const changed=JSON.stringify(schedules)!==JSON.stringify(localEngine.schedules);
+      localEngine.schedules=schedules;
+      if(changed&&state.view==='rules')localRefresh();
+    });
+    localEngine.scheduleLoading=request;
+    try{await request}finally{localEngine.scheduleLoading=null}
+  }
+  function routineSchedule(rule){
+    if(!localEngine.schedules)return '';
+    const schedule=(localEngine.schedules||[]).find(item=>item.rule_id===rule.id);
+    if(rule.status!=='authorized'&&!schedule)return '';
+    const time=localEngine.scheduleDrafts?.get(rule.id)??String(schedule?.cadence.at||'09:00');
+    const cadenceControl='schedule-day-'+rule.id;
+    const weekday=new Intl.DateTimeFormat(state.lang,{weekday:'long',timeZone:'UTC'});
+    selectData[cadenceControl]=[['daily',lt('Daily')],...Array.from({length:7},(_,day)=>[String(day),weekday.format(new Date(Date.UTC(2024,0,1+day)))])];
+    if(state[cadenceControl]===undefined)state[cadenceControl]=schedule?.cadence.type==='weekly'?String(schedule.cadence.weekday):'daily';
+    const date=schedule?.next_run?new Date(schedule.next_run*1000).toLocaleString(state.lang):'';
+    return `<details class="cl-routine-schedule" data-ui-details="schedule-${le(rule.id)}"><summary>${kText('Schedule')}</summary>
+      <div class="stack-8"><p class="small muted">${kText('Prepare a preview on this schedule. Review it before moving files.')}</p>
+      ${schedule?.last_error?`<p class="small muted">${le(schedule.last_error)}</p>`:''}
+      ${schedule?.enabled&&date?`<p class="small muted">${kText('Next preview')}: ${le(date)}</p>`:''}
+      ${rule.status==='authorized'?`<div class="row wrap gap-8">${selectBox(cadenceControl,lt('Repeat on'),{showLabel:false})}<label for="schedule-time-${le(rule.id)}">${kText('Time (24-hour)')}</label>
+        <div class="input cl-schedule-time"><input id="schedule-time-${le(rule.id)}" data-schedule-time="${le(rule.id)}" maxlength="5" placeholder="09:00" value="${le(time)}"></div>
+        ${lb('Save schedule','schedule:save:'+rule.id,true)}</div>`:''}
+      <div class="actions">
+        ${schedule?.last_preview_id?lb('Open scheduled preview','schedule:preview:'+schedule.id):''}
+        ${schedule&&rule.status==='authorized'?lb(schedule.enabled?'Pause schedule':'Enable schedule','schedule:toggle:'+schedule.id):''}
+        ${schedule?lb('Remove schedule','schedule:delete:'+schedule.id):''}
+      </div></div></details>`;
+  }
   function mqRoutines(){
     const rows=localEngine.rules.map(rule=>`<section class="card">
       <div class="card-head"><div class="row gap-16"><div class="icon-box accent">${mqIcon('repeat')}</div><div class="stack-8">
         <b>${le(libName(rule.source))}</b><span class="small muted">${le(libTail(rule.source))} → ${le(libTail(rule.destination))} · ${kText(rule.status==='authorized'?'Ready to reuse':'Revoked')}</span></div></div>
         ${rule.status==='authorized'?`<div class="actions">${mqButton('Preview plan','rulepreview:'+rule.id,{style:'primary'})}${mqButton('Revoke','rule:revoke:'+rule.id,{style:'ghost'})}</div>`:''}</div>
-      </section>`).join('');
+        ${routineSchedule(rule)}</section>`).join('');
     return `<div class="page" id="cl-live-holder">${liveHead('Routines','Repeat a tidy-up you already approved, with the same folders and options.')}
       ${localEngine.error?`<div role="alert" class="callout danger cl-error">${le(localEngine.error)}</div>`:''}
       ${localEngine.notice?`<div role="status" class="callout success cl-success">${le(localEngine.notice)}</div>`:''}
@@ -2714,7 +2950,9 @@ render();
   }
   let mqActivityFilter='all';
   function mqActivity(mode){
-    const jobs=localEngine.history.filter(job=>mqActivityFilter==='all'||(mqActivityFilter==='running')===activeJobStates.includes(job.status));
+    const recent=localEngine.history;
+    const older=(localEngine.interruptedScans||[]).filter(job=>!recent.some(item=>item.id===job.id));
+    const jobs=[...older,...recent].filter(job=>mqActivityFilter==='all'||(mqActivityFilter==='running')===activeJobStates.includes(job.status));
     return `<div class="page" id="cl-live-holder">${liveHead('Recent activity','Everything Clustriva has done on this computer. Undo any move.')}
       ${localEngine.error?`<div role="alert" class="callout danger cl-error">${le(localEngine.error)}</div>`:''}
       ${operationNotice(mode)}${recoveryPanel()}
@@ -2799,6 +3037,7 @@ render();
     document.title='Clustriva · '+(view.querySelector('h1')?.textContent||lt('Home'));
     restoreDetails(view,open);
     loadMediaPreviews();
+    attachFolderDrops();
   };
   const navigateBeforeRedesign=navigate;
   navigate=function(view){
@@ -2807,6 +3046,7 @@ render();
       if(mqAdvanced.some(([route])=>route===view))mqAdvancedOpen=true;
     }
     navigateBeforeRedesign(view);
+    if(localEngine.connected&&view==='rules')loadSchedules().catch(localError);
     if(localEngine.connected)(document.querySelector('#view h1[tabindex]')||document.querySelector('main')).focus({preventScroll:true});
   };
   function codeMessage(code){
@@ -2828,7 +3068,7 @@ render();
     if(!response.ok){const e=Error(codeMessage(result.code)||result.error||('HTTP '+response.status));e.code=result.code||'other';e.detail=result.error||'';throw e}
     return result;
   }
-  function localOpts(){return Object.fromEntries(Object.keys(ORG_DEFAULT).map(k=>[k,k==='orgPictureCategory'?'off':state[k]]).concat([
+  function localOpts(){return Object.fromEntries(Object.keys(ORG_DEFAULT).map(k=>[k,state[k]]).concat([
     ['orgShortSeconds',state.orgShortSeconds],['orgClassifyConfidence',state.orgClassifyConfidence],['orgAcceptFsDates',state.orgAcceptFsDates==='on'?'on':'off']]))}
   state.orgAcceptFsDates=safeGet('clustriva-v05-orgAcceptFsDates','off')==='on'?'on':'off';state.orgPictureCategory='off';
   function mqSetting(title,description,control='',wide=false){
@@ -3140,6 +3380,7 @@ render();
     refreshFocus(updated,focused);
     if(position&&document.activeElement?.id===focused)document.activeElement.setSelectionRange(...position);
     loadMediaPreviews();
+    attachFolderDrops();
   }
   function localError(err){
     localEngine.error=err?.message||String(err);
@@ -3167,7 +3408,17 @@ render();
     if(refresh&&(showsFlow(kind)||((changed||state.view==='jobs')&&['home','jobs','history'].includes(state.view))))localRefresh();
     return res.job;
   }
-  async function refreshPreview(page){const pv=localEngine.preview;if(!pv||!pv.preview)return;const p=page||pv.page||1;const res=await localAPI('/api/rule/preview?preview='+encodeURIComponent(pv.preview.id)+'&page='+p+'&limit=25');localEngine.preview={...res,page:p};}
+  async function refreshPreview(page){
+    const pv=localEngine.preview;
+    if(!pv?.preview)return;
+    const p=page||pv.page||1;
+    try{
+      const res=await localAPI('/api/rule/preview?preview='+encodeURIComponent(pv.preview.id)+'&page='+p+'&limit=25');
+      if(localEngine.preview===pv)localEngine.preview={...res,page:p};
+    }catch(err){
+      if(localEngine.preview===pv)throw err;
+    }
+  }
   async function localPlanResults(){const job=localEngine.organizationJob;if(!job)return;
     const route=`/api/plan?job=${encodeURIComponent(job.id)}&page=${localEngine.page}&limit=25${localEngine.statusFilter==='all'?'':'&status='+encodeURIComponent(localEngine.statusFilter)}`;
     const summaryRoute='/api/organizer-summary?job='+encodeURIComponent(job.id);
@@ -3193,6 +3444,7 @@ render();
   async function localHistory({refresh=true}={}){
     const [list,rules]=await Promise.all([localAPI('/api/jobs'),localAPI('/api/rules')]);
     localEngine.history=list.jobs;
+    localEngine.interruptedScans=list.interrupted_scans||[];
     localEngine.latestReversible=list.latest_reversible;
     syncLiveJobs();
     localEngine.rules=rules.rules;
@@ -3240,7 +3492,7 @@ render();
       cancel.focus();
     });
   }
-  function clJob(jobId){return (localEngine.history||[]).find(j=>j.id===jobId)||[localEngine.latestReversible,localEngine.organizationJob,localEngine.duplicateJob,localEngine.imageJob,localEngine.audioJob].find(j=>j&&j.id===jobId)||{}}
+  function clJob(jobId){return (localEngine.history||[]).find(j=>j.id===jobId)||localEngine.interruptedScans?.find(j=>j.id===jobId)||[localEngine.latestReversible,localEngine.organizationJob,localEngine.duplicateJob,localEngine.imageJob,localEngine.audioJob].find(j=>j&&j.id===jobId)||{}}
   async function runOperation(kind,jobId,data){
     const view=state.view;
     if(localEngine.pending)return;
@@ -3388,6 +3640,49 @@ render();
           return;
         }
         if(raw.startsWith('choose:')){await chooseFlowFolder(raw.slice(7));return}
+        if(raw.startsWith('resume-scan:')){
+          const id=raw.slice('resume-scan:'.length);
+          const previous=clJob(id),kind=flowKinds[previous.kind];
+          if(previous.kind==='videos'){const {job}=await localAPI('/api/scan/resume',{job:id});await localHistory();window.ClustrivaFeatures?.openJob?.(job);return}
+          if(!kind)return;
+          if(localEngine.scanStarting||activeJobStates.includes(liveCurrent(kind)?.status))throw Error(lt('Finish the current scan before resuming another.'));
+          localEngine.scanStarting=true;
+          try{
+            await localAPI('/api/scan/resume',{job:id});
+            localEngine[flowJobs[kind]]=null;
+            await openSavedJob(id);
+            await localHistory();
+          }finally{
+            localEngine.scanStarting=false;
+            localRefresh();
+          }
+          return;
+        }
+        if(raw.startsWith('schedule:')){
+          const [,action,id]=raw.split(':');
+          const schedules=localEngine.schedules||[];
+          const schedule=schedules.find(item=>action==='save'?item.rule_id===id:item.id===id);
+          if(action==='preview'&&schedule?.last_preview_id){
+            localEngine.preview=await localAPI('/api/rule/preview?preview='+encodeURIComponent(schedule.last_preview_id)+'&page=1&limit=25');
+            localEngine.previewError='';
+          }else if(action==='save'){
+            const at=document.getElementById('schedule-time-'+id)?.value.trim();
+            if(!/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(at||''))throw Error(lt('Enter a time from 00:00 to 23:59.'));
+            const day=state['schedule-day-'+id];
+            const cadence=day==='daily'?{type:'daily',at}:{type:'weekly',weekday:Number(day),at};
+            await localAPI('/api/schedules/save',{rule:id,schedule:schedule?.id,cadence});
+            localEngine.scheduleDrafts?.delete(id);
+          }else if(action==='toggle'&&schedule){
+            await localAPI('/api/schedules/save',{rule:schedule.rule_id,schedule:id,enabled:!schedule.enabled});
+          }else if(action==='delete'&&schedule){
+            await localAPI('/api/schedules/delete',{schedule:id});
+            localEngine.scheduleDrafts?.delete(schedule.rule_id);
+            delete state['schedule-day-'+schedule.rule_id];
+          }
+          if(action!=='preview')await loadSchedules({fresh:true});
+          localRefresh();
+          return;
+        }
         if(raw.startsWith('open-job:')){await openSavedJob(raw.slice(9));return}
         if(raw.startsWith('media:')){await playPreview(raw);return}
         if(raw.startsWith('scan-exact:')){
@@ -3541,11 +3836,21 @@ render();
     })();
   };
   document.addEventListener('input',event=>{
+    const scheduleId=event.target.dataset.scheduleTime;
+    if(scheduleId){
+      localEngine.scheduleDrafts??=new Map();
+      localEngine.scheduleDrafts.set(scheduleId,event.target.value);
+    }
     if(event.target.id==='cl-source')localEngine.source=event.target.value;
     if(event.target.id==='cl-dest')localEngine.destination=event.target.value;
     if(event.target.id==='cl-video-out')localEngine.videoDestination=event.target.value;
   });
   document.addEventListener('change',event=>{
+    if(event.target.matches('[data-cl-categories]')){
+      state.orgPictureCategory=event.target.checked?'on':'off';
+      safeSet('clustriva-v05-orgPictureCategory',state.orgPictureCategory);
+      localRefresh();
+    }
     if(event.target.matches('[data-cl-similar]')){
       const [kind,position]=event.target.dataset.clSimilar.split(':');
       const {state:picked,groups}=similarVisible(kind),group=groups[Number(position)];
@@ -3594,6 +3899,9 @@ render();
         if(flow==='tools'||showsInstallation(flow))localRefresh();
       }catch(err){localError(err)}
     }
+    if(state.view==='rules'&&!document.activeElement?.closest('.cl-routine-schedule')){
+      loadSchedules().catch(()=>{});
+    }
     if(localEngine.preview?.preview?.status==='building'){try{await refreshPreview();if(state.view==='rules')localRefresh();}catch(err){localError(err)}}
     for(const [kind,job] of [['organize',localEngine.organizationJob],['dupes',localEngine.duplicateJob],['images',localEngine.imageJob],['audio',localEngine.audioJob]]){
       if(job&&(['queued','running','paused','applying','quarantining'].includes(job.status)||job.id===localEngine.runFollow)){
@@ -3602,6 +3910,12 @@ render();
     }
   },1800);
   window.ClustrivaLocal={getStatus:()=>({connected:localEngine.connected,previewId:localEngine.preview?.preview?.id||null,previewStatus:localEngine.preview?.preview?.status||null,organizationJob:localEngine.organizationJob,duplicateJob:localEngine.duplicateJob,imageJob:localEngine.imageJob,audioJob:localEngine.audioJob,selection:localEngine.selectAll?'all':localEngine.selection.size})};
+  // Used by the extra interface file the server adds (src/public/js/features.js).
+  window.ClustrivaApp={api:localAPI,confirm:clConfirm,tr:lt,kv,esc:le,icon:mqIcon,icons:mqIcons,markup:mqMarkup,size:fmtBytes,
+    state,engine:localEngine,translations:CL_LANG,views:newViews,routes:mqRoutes,navigate,
+    get navigationRevision(){return navigationRevision},
+    scanFolder:(kind,folder)=>{routeFlow(kind);return startLiveScan(kind,folder,true).catch(localError)},
+    refreshHistory:()=>{localHistory({refresh:false}).catch(()=>{})}};
   window.setTimeout(initLocal,0);
 
   state.view='home';resetDupSelection(true);render();

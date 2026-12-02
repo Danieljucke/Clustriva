@@ -20,6 +20,7 @@ E2E = ROOT / 'tests' / 'e2e' / 'redesign.js'
 
 sys.path.insert(0, str(ROOT))
 from tests.server_cmd import server_command
+from src.core.engine import Config, Engine
 
 
 def _chrome():
@@ -82,6 +83,16 @@ class RedesignBrowserTests(unittest.TestCase):
             exception = downloads / 'ambiguous.ts'
             exception.write_bytes(b'must stay in Downloads')
 
+            interrupted_source = home / 'Documents'
+            interrupted_file = interrupted_source / 'resume-me.pdf'
+            interrupted_file.write_bytes(b'mock interrupted document')
+            engine = Engine(state)
+            interrupted = engine._new_job('organize', interrupted_source, home / 'Recovered preview', Config())
+            engine._set(interrupted, status='interrupted', created=1)
+            for _ in range(15):
+                job = engine._new_job('duplicates', home / 'Pictures', None, {})
+                engine._set(job, status='failed')
+
             port = _free_port()
             url = f'http://127.0.0.1:{port}/'
             # Windows resolves the home folder from USERPROFILE, not HOME. Both must point at the disposable
@@ -107,6 +118,7 @@ class RedesignBrowserTests(unittest.TestCase):
                         'CLUSTRIVA_CHROME': str(_chrome()),
                         'CLUSTRIVA_PW': str(_playwright()),
                         'CLUSTRIVA_DOWNLOADS': str(downloads),
+                        'CLUSTRIVA_INTERRUPTED_JOB': interrupted,
                         'CLUSTRIVA_MAQUETTE': str(ROOT / 'docs' / 'maquette' / 'clustriva-redesign.html'),
                         'CLUSTRIVA_EVIDENCE': str(evidence_path),
                     }
@@ -124,6 +136,7 @@ class RedesignBrowserTests(unittest.TestCase):
                     )
                     self.assertFalse(failures)
                     self.assertTrue(exception.exists())
+                    self.assertEqual(interrupted_file.read_bytes(), b'mock interrupted document')
                 finally:
                     server.terminate()
                     try:

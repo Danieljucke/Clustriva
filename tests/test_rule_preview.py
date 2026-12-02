@@ -5,6 +5,7 @@ import sqlite3
 import tempfile
 import threading
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
@@ -62,6 +63,19 @@ class PreviewContentTests(RuleCase):
         moved = sorted(p.name for p in self.dst.rglob('*') if p.is_file())
         self.assertEqual(moved, ['a.pdf', 'b.docx'])
         self.assertEqual(list(self.src.iterdir()), [])
+
+    def test_worker_start_failure_settles_preview_and_job(self):
+        self.file('keep.pdf', b'stay')
+        rule = self.authorized_rule()
+        preview_id = '0123456789ab'
+        with patch.object(threading.Thread, 'start', side_effect=RuntimeError('thread limit')):
+            with self.assertRaisesRegex(RuntimeError, 'thread limit'):
+                self.engine.start_preview(rule['id'], preview_id=preview_id)
+        preview = self.engine.wait_for_preview(preview_id)['preview']
+        self.assertEqual(preview['status'], 'failed')
+        self.assertIn('thread limit', preview['error'])
+        self.assertEqual(self.engine.get_job(preview['job_id'])['status'], 'failed')
+        self.assertEqual((self.src / 'keep.pdf').read_bytes(), b'stay')
 
     def test_preview_pagination_is_bounded(self):
         for i in range(3):

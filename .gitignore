@@ -56,9 +56,12 @@ session-token*
 *.token
 
 # Local tool state
+.claude/
 .mcp.json
 
 # Benchmark datasets, generated media and personal material
+tests/benchmark/data/
+tests/benchmark/generated/
 bench_out/
 *.mp4
 *.mov
@@ -72,6 +75,7 @@ bench_out/
 *.jpeg
 *.png
 !src/public/assets/**
+!doc/**/*.png
 !Assets/**/*.png
 !tests/fixtures/**
 

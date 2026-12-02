@@ -54,15 +54,16 @@ async function run() {
     check('Organizer advanced options use their own disclosure', await sorting.count() === 1);
     await sorting.locator(':scope > summary').click();
 
-    // Options exist on the live screen; categories are present but explicitly unavailable.
+    // Options exist on the live screen, including the picture categories switch.
     const text = await page.evaluate(() => document.body.innerText);
     check('no demonstration section on the live Organizer', !/Demonstration sample|Example section below/.test(text));
     check('documents layout control is present', (await page.locator('#cl-live-holder [data-select="orgDocs"]').count()) === 1);
     check('video duration control is present', (await page.locator('#cl-live-holder [data-select="orgVideoLength"]').count()) === 1);
     check('filesystem-date fallback defaults to OFF', !(await page.locator('#cl-live-holder #org-accept-fs').isChecked()));
     await page.locator('details[data-ui-details="file-types"] > summary').click();
-    check('picture categories are explicitly unavailable in file type details',
-      /unavailable until a real local classifier/.test(await page.locator('details[data-ui-details="file-types"]').innerText()));
+    check('picture categories are offered as a switch that is off by default',
+      await page.locator('details[data-ui-details="file-types"] [data-cl-categories]').count() === 1 &&
+      !(await page.locator('details[data-ui-details="file-types"] [data-cl-categories]').isChecked()));
     await page.locator('details[data-ui-details="file-types"] > summary').click();
     check('no classify-by-content option is offered', !/Classify by content/.test(text));
 

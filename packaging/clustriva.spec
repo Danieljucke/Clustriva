@@ -13,6 +13,8 @@ analysis = Analysis(
     binaries=[],
     datas=[
         (os.path.join(root, 'src', 'public', 'index.html'), os.path.join('src', 'public')),
+        (os.path.join(root, 'src', 'public', 'js', 'features.js'), os.path.join('src', 'public', 'js')),
+        (os.path.join(root, 'src', 'public', 'css', 'features.css'), os.path.join('src', 'public', 'css')),
         (os.path.join(root, 'src', 'assets', 'extension_registry_v0.5.json'), os.path.join('src', 'assets')),
     ],
     hiddenimports=[],
